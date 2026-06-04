@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rendimiento Diagnóstico TB — Gold Standard GOLD · Pacientes VIH por CD4</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --tinta:#1a1a1a;--tinta2:#3d3d3a;--tinta3:#73726c;
+    --linea:#e8e6e0;--linea2:#d0cec8;
+    --fondo:#faf9f7;--fondo2:#f2f0ec;
+    --azul:#1a4a8a;--verde:#0f6e56;--rojo:#8b1a1a;--ocre:#7a5c00;
+    --morado:#4a2d7a;--teal:#1a7a6e;--naranja:#8b3a00;
+    --mono:'Courier New',monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Segoe UI',Arial,sans-serif;background:var(--fondo);color:var(--tinta);font-size:13px;line-height:1.5;}
+
+  /* CABECERA */
+  .header{border-bottom:1px solid var(--linea2);padding:16px 24px 12px;background:#fff;}
+  .header-top{display:flex;align-items:baseline;gap:14px;margin-bottom:4px;flex-wrap:wrap;}
+  .header h1{font-size:15px;font-weight:700;color:var(--tinta);}
+  .badge{display:inline-block;background:var(--fondo2);border:.5px solid var(--linea2);border-radius:3px;padding:1px 7px;font-size:10px;font-family:var(--mono);color:var(--tinta3);}
+  .header-sub{font-size:12px;color:var(--tinta3);}
+
+  /* BARRA ESTADÍSTICAS */
+  .stats-bar{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--linea);background:#fff;}
+  .stat-cell{flex:1;min-width:110px;padding:10px 14px;border-right:1px solid var(--linea);}
+  .stat-label{font-size:10px;color:var(--tinta3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;}
+  .stat-value{font-size:18px;font-weight:700;color:var(--tinta);font-family:var(--mono);}
+  .stat-sub{font-size:10px;color:var(--tinta3);margin-top:1px;}
+
+  /* NAV */
+  .nav{display:flex;flex-wrap:wrap;border-bottom:2px solid var(--linea2);background:#fff;padding:0 14px;}
+  .nav-btn{padding:9px 13px;font-size:12px;color:var(--tinta3);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap;transition:color .15s;}
+  .nav-btn:hover{color:var(--tinta);}
+  .nav-btn.active{color:var(--azul);border-bottom-color:var(--azul);font-weight:700;}
+
+  /* CONTENIDO */
+  .content{padding:20px 22px;}
+  .panel{display:none;}.panel.active{display:block;}
+  .sec-titulo{font-size:12px;font-weight:700;color:var(--tinta);margin-bottom:7px;padding-bottom:5px;border-bottom:.5px solid var(--linea);}
+  .sec-sub{font-size:11px;color:var(--tinta3);margin-bottom:13px;}
+
+  /* CONTROLES */
+  .controles{display:flex;gap:8px;margin-bottom:13px;flex-wrap:wrap;align-items:center;}
+  select,input[type=text]{font-size:12px;padding:5px 8px;border:.5px solid var(--linea2);border-radius:4px;background:#fff;color:var(--tinta);outline:none;cursor:pointer;}
+  .btn-dl{padding:5px 12px;font-size:11px;border:.5px solid var(--linea2);border-radius:4px;background:#fff;cursor:pointer;color:var(--tinta2);transition:all .15s;}
+  .btn-dl:hover{background:var(--fondo2);border-color:var(--azul);color:var(--azul);}
+
+  /* TARJETA */
+  .tarjeta{background:#fff;border:.5px solid var(--linea2);border-radius:6px;padding:15px;margin-bottom:15px;}
+  .dos-col{display:grid;grid-template-columns:1fr 1fr;gap:15px;}
+  @media(max-width:700px){.dos-col{grid-template-columns:1fr;}}
+  .chart-wrap{position:relative;width:100%;}
+
+  /* FOREST PLOT */
+  .forest-grupo{background:var(--fondo2);border-top:1px solid var(--linea2);padding:5px 8px;font-size:10px;font-weight:700;color:var(--tinta);text-transform:uppercase;letter-spacing:.06em;margin:5px 0 0;display:flex;gap:10px;align-items:center;}
+  .forest-fila{display:grid;grid-template-columns:195px 85px 1fr 1fr;gap:0;border-bottom:.5px solid var(--linea);padding:3px 0;align-items:center;transition:background .1s;}
+  .forest-fila:hover{background:#f5f3ef;}
+  .forest-col{padding:2px 6px;font-size:11px;}
+  .forest-col.nombre{font-weight:700;}
+  .forest-col.combo{color:var(--tinta3);font-style:italic;}
+  .forest-col.num{font-family:var(--mono);font-size:10px;color:var(--tinta2);}
+
+  /* HEATMAP */
+  .hm-tabla{border-collapse:collapse;width:100%;font-size:11px;}
+  .hm-tabla th{padding:5px 8px;font-size:10px;color:var(--tinta3);border-bottom:1px solid var(--linea2);text-align:center;white-space:nowrap;font-weight:700;}
+  .hm-tabla td{padding:4px 6px;text-align:center;font-family:var(--mono);font-size:11px;border-bottom:.5px solid var(--linea);}
+  .hm-etiq{text-align:left!important;font-family:inherit!important;}
+  .hm-grupo td{background:var(--fondo2);font-weight:700;font-size:10px;color:var(--tinta3);text-align:left;padding:4px 8px;letter-spacing:.04em;text-transform:uppercase;}
+
+  /* MATRIZ CONFUSIÓN */
+  .cm-celda{width:85px;height:75px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:4px;}
+  .cm-val{font-size:24px;font-weight:700;}
+  .cm-etiq{font-size:10px;margin-top:3px;}
+
+  /* TABLA */
+  .tabla-datos{width:100%;border-collapse:collapse;font-size:11px;}
+  .tabla-datos th{padding:6px 8px;text-align:left;font-weight:700;font-size:10px;color:var(--tinta3);border-bottom:1px solid var(--linea2);cursor:pointer;white-space:nowrap;user-select:none;}
+  .tabla-datos th:hover{color:var(--tinta);}
+  .tabla-datos td{padding:5px 8px;border-bottom:.5px solid var(--linea);font-family:var(--mono);font-size:11px;}
+  .tabla-datos tr:hover td{background:var(--fondo2);}
+
+  /* LEYENDA */
+  .leyenda-fila{display:flex;gap:13px;flex-wrap:wrap;margin-bottom:11px;}
+  .leyenda-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--tinta2);}
+  .leyenda-punto{width:10px;height:10px;border-radius:2px;flex-shrink:0;}
+
+  /* INSIGHTS */
+  .insight{background:#fff;border:.5px solid var(--linea2);border-radius:6px;padding:13px 15px;margin-bottom:9px;border-left:3px solid var(--azul);}
+  .insight-titulo{font-size:12px;font-weight:700;color:var(--tinta);margin-bottom:4px;}
+  .insight-cuerpo{font-size:12px;color:var(--tinta2);line-height:1.65;}
+  .i-stat{font-family:var(--mono);color:var(--azul);font-weight:700;}
+  .i-warn{border-left-color:var(--rojo);}
+  .i-pos{border-left-color:var(--verde);}
+  .i-neu{border-left-color:var(--ocre);}
+
+  /* NOTA */
+  .nota-dl{font-size:11px;color:var(--tinta3);margin:8px 0 14px;padding:8px 12px;background:#f5f3ef;border-radius:4px;border-left:2px solid var(--ocre);}
+
+  /* BADGE NUEVO */
+  .badge-nuevo{display:inline-block;background:#1a4a8a18;border:.5px solid #1a4a8a55;border-radius:3px;padding:1px 5px;font-size:9px;font-family:var(--mono);color:var(--azul);margin-left:4px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- CABECERA -->
+  <div class="header">
+    <div class="header-top">
+      <h1>Rendimiento Diagnóstico TB &mdash; Gold Standard: GOLD · Pacientes VIH por CD4</h1>
+      <span class="badge">Gold Standard: CULTIVO MTBC</span>
+      <span class="badge">IC 95% Wilson</span>
+    </div>
+    <div class="header-sub">LAM &middot; GeneXpert &middot; Cultivo MTBC &middot; BAC1 &middot; 4 pruebas individuales &middot; Gold Standard: GOLD</div>
+  </div>
+
+  <!-- ESTADÍSTICAS GLOBALES -->
+  <div class="stats-bar">
+    <div class="stat-cell"><div class="stat-label">Total pacientes</div><div class="stat-value">122</div><div class="stat-sub">n = 122</div></div>
+    <div class="stat-cell"><div class="stat-label">Prevalencia (GOLD)</div><div class="stat-value">25.4%</div><div class="stat-sub">31 GOLD-positivos</div></div>
+    <div class="stat-cell"><div class="stat-label">Mejor AUC</div><div class="stat-value">1.000</div><div class="stat-sub">Cultivo MTBC, CD4 100–200</div></div>
+    <div class="stat-cell"><div class="stat-label">Mejor sensibilidad</div><div class="stat-value">100%</div><div class="stat-sub">Cultivo+LAM, CD4 &lt; 50</div></div>
+    <div class="stat-cell"><div class="stat-label">Mejor especificidad</div><div class="stat-value">100%</div><div class="stat-sub">Cultivo MTBC overall</div></div>
+    <div class="stat-cell"><div class="stat-label">Pruebas evaluadas</div><div class="stat-value">4</div><div class="stat-sub">4 pruebas individuales</div></div>
+  </div>
+
+  <!-- NAVEGACIÓN -->
+  <div class="nav">
+    <button class="nav-btn active" onclick="verPanel('forest',this)">Forest Plot</button>
+    <button class="nav-btn" onclick="verPanel('roc',this)">Curvas ROC</button>
+    <button class="nav-btn" onclick="verPanel('heatmap',this)">Heatmap</button>
+    <button class="nav-btn" onclick="verPanel('confusion',this)">Matrices</button>
+    <button class="nav-btn" onclick="verPanel('tendencia',this)">Tendencias CD4</button>
+    <button class="nav-btn" onclick="verPanel('radar',this)">Radar</button>
+    <button class="nav-btn" onclick="verPanel('sankey',this)">Flujo Sankey</button>
+    <button class="nav-btn" onclick="verPanel('tabla',this)">Tabla Datos</button>
+    <button class="nav-btn" onclick="verPanel('insights',this)">Interpretaciones</button>
+  </div>
+
+  <div class="content">
+
+    <!-- ===== FOREST PLOT ===== -->
+    <div id="panel-forest" class="panel active">
+      <div class="sec-titulo">Forest Plot &mdash; Sensibilidad y Especificidad por Estrato CD4</div>
+      <div class="sec-sub">Estimaciones puntuales con IC 95% Wilson. Diamante = estimación puntual · Barras horizontales = IC 95%.</div>
+
+      <!-- CONTROLES: filtro estratos + botones descarga -->
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px">
+
+        <!-- Filtro de estratos -->
+        <div style="background:#fff;border:.5px solid var(--linea2);border-radius:6px;padding:10px 14px;min-width:220px;">
+          <div style="font-size:10px;font-weight:700;color:var(--tinta3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+            <span>Estratos visibles</span>
+            <span style="display:flex;gap:6px">
+              <button onclick="selTodos(true)" style="font-size:10px;color:var(--azul);background:none;border:none;cursor:pointer;padding:0;text-decoration:underline">Todos</button>
+              <button onclick="selTodos(false)" style="font-size:10px;color:var(--tinta3);background:none;border:none;cursor:pointer;padding:0;text-decoration:underline">Ninguno</button>
+            </span>
+          </div>
+          <div id="forest-checks" style="display:flex;flex-direction:column;gap:5px"></div>
+        </div>
+
+        <!-- Botones descarga + leyenda -->
+        <div style="display:flex;flex-direction:column;gap:10px;justify-content:flex-start">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn-dl" onclick="descargarForestPNG()" style="font-weight:600;background:var(--azul);color:#fff;border-color:var(--azul);padding:7px 16px">↓ Descargar PNG</button>
+            <button class="btn-dl" onclick="descargarForestPDF()" style="font-weight:600;background:var(--rojo);color:#fff;border-color:var(--rojo);padding:7px 16px">↓ Descargar PDF</button>
+          </div>
+          <div style="font-size:10px;color:var(--tinta3);display:flex;gap:14px;flex-wrap:wrap;margin-top:2px">
+            <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:20px;height:3px;background:var(--azul);border-radius:1px"></span>Sensibilidad</span>
+            <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:20px;height:3px;background:var(--rojo);border-radius:1px"></span>Especificidad</span>
+            <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:8px;height:8px;background:var(--azul);transform:rotate(45deg)"></span>Estimación puntual</span>
+            <span>Escala 0–100%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Encabezado columnas -->
+      <div id="forest-header" style="font-size:9px;color:var(--tinta3);display:grid;grid-template-columns:195px 85px 1fr 1fr;padding:4px 0;border-bottom:1px solid var(--linea2);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px">
+        <div style="padding:0 6px">Prueba</div><div style="padding:0 6px">n / Prev</div>
+        <div style="padding:0 6px">Sensibilidad (IC 95%)</div><div style="padding:0 6px">Especificidad (IC 95%)</div>
+      </div>
+      <div id="forest-container"></div>
+    </div>
+
+    <!-- ===== ROC ===== -->
+    <div id="panel-roc" class="panel">
+      <div class="sec-titulo">Curvas ROC &mdash; Las cuatro pruebas individuales</div>
+      <div class="sec-sub">Un AUC mayor indica mejor discriminación diagnóstica. Línea punteada gris = clasificador aleatorio (AUC=0.5).</div>
+      <div class="controles">
+        <label style="font-size:12px;color:var(--tinta3)">Estrato CD4:</label>
+        <select id="roc-cd4" onchange="dibujarROC()">
+          <option value="Overall">Global (n=122)</option>
+          <option value="CD4 < 100">CD4 &lt; 100 (n=70)</option>
+          <option value="CD4 ≥ 100">CD4 ≥ 100 (n=52)</option>
+          <option value="CD4 < 50">CD4 &lt; 50 (n=39)</option>
+          <option value="50 ≤ CD4 < 100">50 ≤ CD4 &lt; 100 (n=31)</option>
+          <option value="100 ≤ CD4 ≤ 200">100 ≤ CD4 ≤ 200 (n=18)</option>
+          <option value="CD4 > 200">CD4 &gt; 200 (n=34)</option>
+        </select>
+        <button class="btn-dl" onclick="descargarGrafico('roc-chart','ROC_curvas')">↓ PNG</button>
+      </div>
+      <div class="leyenda-fila" id="roc-leyenda"></div>
+      <div class="chart-wrap" style="height:420px"><canvas id="roc-chart"></canvas></div>
+    </div>
+
+    <!-- ===== HEATMAP ===== -->
+    <div id="panel-heatmap" class="panel">
+      <div class="sec-titulo">Heatmap de Métricas Diagnósticas</div>
+      <div class="sec-sub">Intensidad del color proporcional al valor. Verde = alto · Azul = bueno · Ocre = moderado · Rojo = bajo. = estratos nuevos.</div>
+      <div style="overflow-x:auto"><table class="hm-tabla" id="hm-tabla"></table></div>
+    </div>
+
+    <!-- ===== MATRICES ===== -->
+    <div id="panel-confusion" class="panel">
+      <div class="sec-titulo">Matrices de Confusión</div>
+      <div class="sec-sub">Verdaderos/Falsos positivos y negativos con métricas derivadas. Selecciona prueba y estrato.</div>
+      <div class="controles">
+        <select id="cm-prueba" onchange="dibujarCM()">
+          <option value="LAM">LAM</option>
+          <option value="GENEXPERT">GeneXpert</option>
+          <option value="CULTIVO">Cultivo MTBC</option>
+          <option value="BAC1">Baciloscopía</option>
+        </select>
+        <select id="cm-cd4" onchange="dibujarCM()">
+          <option value="Overall">Global</option>
+          <option value="CD4 < 100">CD4 &lt; 100</option>
+          <option value="CD4 ≥ 100">CD4 ≥ 100</option>
+          <option value="CD4 < 50">CD4 &lt; 50</option>
+          <option value="50 ≤ CD4 < 100">50 ≤ CD4 &lt; 100</option>
+          <option value="100 ≤ CD4 ≤ 200">100 ≤ CD4 ≤ 200</option>
+          <option value="CD4 > 200">CD4 &gt; 200</option>
+        </select>
+      </div>
+      <div id="cm-container" style="display:grid;grid-template-columns:auto 1fr;gap:24px;margin-top:14px;align-items:start"></div>
+    </div>
+
+    <!-- ===== TENDENCIAS ===== -->
+    <div id="panel-tendencia" class="panel">
+      <div class="sec-titulo">Tendencias por Estrato CD4</div>
+      <div class="sec-sub">Cómo la inmunosupresión modula el rendimiento diagnóstico. Incluye estratos nuevos CD4 &lt; 100 y CD4 ≥ 100 (★).</div>
+      <div class="dos-col">
+        <div class="tarjeta">
+          <div style="font-size:11px;font-weight:700;margin-bottom:9px">Sensibilidad por estrato CD4</div>
+          <div class="chart-wrap" style="height:240px"><canvas id="tend-sens"></canvas></div>
+          <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('tend-sens','Sensibilidad_CD4')">↓ PNG</button>
+        </div>
+        <div class="tarjeta">
+          <div style="font-size:11px;font-weight:700;margin-bottom:9px">Especificidad por estrato CD4</div>
+          <div class="chart-wrap" style="height:240px"><canvas id="tend-spec"></canvas></div>
+          <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('tend-spec','Especificidad_CD4')">↓ PNG</button>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <div style="font-size:11px;font-weight:700;margin-bottom:9px">AUC por estrato CD4</div>
+        <div class="chart-wrap" style="height:220px"><canvas id="tend-auc"></canvas></div>
+        <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('tend-auc','AUC_CD4')">↓ PNG</button>
+      </div>
+    </div>
+
+    <!-- ===== RADAR ===== -->
+    <div id="panel-radar" class="panel">
+      <div class="sec-titulo">Perfiles Radar de Rendimiento Diagnóstico</div>
+      <div class="sec-sub">Comparación multidimensional de sensibilidad, especificidad, VPP, VPN, exactitud y F1.</div>
+      <div class="controles">
+        <label style="font-size:12px;color:var(--tinta3)">Estrato CD4:</label>
+        <select id="radar-cd4" onchange="dibujarRadar()">
+          <option value="Overall">Global</option>
+          <option value="CD4 < 100">CD4 &lt; 100</option>
+          <option value="CD4 ≥ 100">CD4 ≥ 100</option>
+          <option value="CD4 < 50">CD4 &lt; 50</option>
+          <option value="50 ≤ CD4 < 100">50 ≤ CD4 &lt; 100</option>
+          <option value="100 ≤ CD4 ≤ 200">100 ≤ CD4 ≤ 200</option>
+          <option value="CD4 > 200">CD4 &gt; 200</option>
+        </select>
+      </div>
+      <div class="tarjeta">
+        <div style="font-size:11px;font-weight:700;margin-bottom:9px">Pruebas individuales</div>
+        <div class="chart-wrap" style="height:340px"><canvas id="radar-individual"></canvas></div>
+        <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('radar-individual','Radar_individuales')">↓ PNG</button>
+      </div>
+    </div>
+
+    <!-- ===== SANKEY ===== -->
+    <div id="panel-sankey" class="panel">
+      <div class="sec-titulo">Diagrama de Flujo de Pacientes</div>
+      <div class="sec-sub">Flujo desde ingreso → estrato CD4 → resultado de cultivo → resultado de cada prueba.</div>
+      <div id="sankey-container"></div>
+    </div>
+
+    <!-- ===== TABLA ===== -->
+    <div id="panel-tabla" class="panel">
+      <div class="sec-titulo">Tabla Completa de Resultados</div>
+      <div class="sec-sub">Todas las métricas con IC 95%. Clic en encabezado para ordenar. = estratos nuevos.</div>
+      <div class="controles">
+        <input type="text" id="tabla-buscar" placeholder="Buscar prueba o estrato…" oninput="filtrarTabla()" style="width:200px">
+        <select id="tabla-cd4" onchange="filtrarTabla()">
+          <option value="">Todos los estratos</option>
+          <option value="Overall">Global</option>
+          <option value="CD4 < 100">CD4 &lt; 100</option>
+          <option value="CD4 ≥ 100">CD4 ≥ 100</option>
+          <option value="CD4 < 50">CD4 &lt; 50</option>
+          <option value="50 ≤ CD4 < 100">50 ≤ CD4 &lt; 100</option>
+          <option value="100 ≤ CD4 ≤ 200">100 ≤ CD4 ≤ 200</option>
+          <option value="CD4 > 200">CD4 &gt; 200</option>
+        </select>
+        <button class="btn-dl" onclick="exportarCSV()">↓ Exportar CSV</button>
+      </div>
+      <div style="overflow-x:auto"><table class="tabla-datos" id="tabla-datos"></table></div>
+    </div>
+
+    <!-- ===== INSIGHTS ===== -->
+    <div id="panel-insights" class="panel">
+      <div class="sec-titulo">Interpretaciones Clínicas Automáticas</div>
+      <div class="sec-sub">Hallazgos basados en evidencia derivados directamente del dataset. Incluye análisis de los nuevos estratos CD4 &lt; 100 y CD4 ≥ 100.</div>
+      <div id="insights-container"></div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /app -->
+
+<script>
+// ============================================================
+// DATOS COMPLETOS — Gold Standard: GOLD · 7 ESTRATOS · 4 PRUEBAS
+// Nuevo dataset: LAM, GENEXPERT, CULTIVO, BAC1
+// ============================================================
+const DATOS = {"Overall":{"LAM":{"n":122,"TP":22,"TN":81,"FP":10,"FN":9,"sensitivity":0.7097,"sensitivity_ci":[0.5341,0.839],"specificity":0.8901,"specificity_ci":[0.8094,0.9392],"ppv":0.6875,"ppv_ci":[0.5143,0.8205],"npv":0.9,"npv_ci":[0.8208,0.9465],"accuracy":0.8443,"f1":0.6984,"auc":0.7999,"prevalence":0.2541},"GENEXPERT":{"n":122,"TP":24,"TN":90,"FP":1,"FN":7,"sensitivity":0.7742,"sensitivity_ci":[0.6019,0.8861],"specificity":0.989,"specificity_ci":[0.9403,0.9981],"ppv":0.96,"ppv_ci":[0.8046,0.9929],"npv":0.9278,"npv_ci":[0.8585,0.9646],"accuracy":0.9344,"f1":0.8571,"auc":0.8816,"prevalence":0.2541},"CULTIVO":{"n":122,"TP":28,"TN":91,"FP":0,"FN":3,"sensitivity":0.9032,"sensitivity_ci":[0.751,0.9665],"specificity":1.0,"specificity_ci":[0.9595,1.0],"ppv":1.0,"ppv_ci":[0.8794,1.0],"npv":0.9681,"npv_ci":[0.9103,0.9891],"accuracy":0.9754,"f1":0.9492,"auc":0.9516,"prevalence":0.2541},"BAC1":{"n":122,"TP":5,"TN":90,"FP":1,"FN":26,"sensitivity":0.1613,"sensitivity_ci":[0.0709,0.3263],"specificity":0.989,"specificity_ci":[0.9403,0.9981],"ppv":0.8333,"ppv_ci":[0.4365,0.9699],"npv":0.7759,"npv_ci":[0.6918,0.8422],"accuracy":0.7787,"f1":0.2703,"auc":0.5752,"prevalence":0.2541},"LAM_GENEXPERT":{"n":122,"TP":26,"TN":80,"FP":11,"FN":5,"sensitivity":0.8387,"sensitivity_ci":[0.6737,0.9291],"specificity":0.8791,"specificity_ci":[0.7964,0.9311],"ppv":0.7027,"ppv_ci":[0.5422,0.8251],"npv":0.9412,"npv_ci":[0.8696,0.9746],"accuracy":0.8689,"f1":0.7647,"auc":0.8589,"prevalence":0.2541},"LAM_CULTIVO":{"n":122,"TP":30,"TN":81,"FP":10,"FN":1,"sensitivity":0.9677,"sensitivity_ci":[0.8381,0.9943],"specificity":0.8901,"specificity_ci":[0.8094,0.9392],"ppv":0.75,"ppv_ci":[0.5981,0.8581],"npv":0.9878,"npv_ci":[0.9341,0.9978],"accuracy":0.9098,"f1":0.8451,"auc":0.9289,"prevalence":0.2541},"LAM_BAC1":{"n":122,"TP":22,"TN":81,"FP":10,"FN":9,"sensitivity":0.7097,"sensitivity_ci":[0.5341,0.839],"specificity":0.8901,"specificity_ci":[0.8094,0.9392],"ppv":0.6875,"ppv_ci":[0.5143,0.8205],"npv":0.9,"npv_ci":[0.8208,0.9465],"accuracy":0.8443,"f1":0.6984,"auc":0.7999,"prevalence":0.2541},"GENEXPERT_CULTIVO":{"n":122,"TP":28,"TN":90,"FP":1,"FN":3,"sensitivity":0.9032,"sensitivity_ci":[0.751,0.9665],"specificity":0.989,"specificity_ci":[0.9403,0.9981],"ppv":0.9655,"ppv_ci":[0.8282,0.9939],"npv":0.9677,"npv_ci":[0.9094,0.989],"accuracy":0.9672,"f1":0.9333,"auc":0.9461,"prevalence":0.2541},"GENEXPERT_BAC1":{"n":122,"TP":24,"TN":89,"FP":2,"FN":7,"sensitivity":0.7742,"sensitivity_ci":[0.6019,0.8861],"specificity":0.978,"specificity_ci":[0.9234,0.994],"ppv":0.9231,"ppv_ci":[0.7586,0.9786],"npv":0.9271,"npv_ci":[0.8571,0.9642],"accuracy":0.9262,"f1":0.8421,"auc":0.8761,"prevalence":0.2541},"CULTIVO_BAC1":{"n":122,"TP":28,"TN":90,"FP":1,"FN":3,"sensitivity":0.9032,"sensitivity_ci":[0.751,0.9665],"specificity":0.989,"specificity_ci":[0.9403,0.9981],"ppv":0.9655,"ppv_ci":[0.8282,0.9939],"npv":0.9677,"npv_ci":[0.9094,0.989],"accuracy":0.9672,"f1":0.9333,"auc":0.9461,"prevalence":0.2541},"LAM_GX_CULTIVO":{"n":122,"TP":30,"TN":80,"FP":11,"FN":1,"sensitivity":0.9677,"sensitivity_ci":[0.8381,0.9943],"specificity":0.8791,"specificity_ci":[0.7964,0.9311],"ppv":0.7317,"ppv_ci":[0.5807,0.8431],"npv":0.9877,"npv_ci":[0.9333,0.9978],"accuracy":0.9016,"f1":0.8333,"auc":0.9234,"prevalence":0.2541},"LAM_GX_BAC1":{"n":122,"TP":26,"TN":80,"FP":11,"FN":5,"sensitivity":0.8387,"sensitivity_ci":[0.6737,0.9291],"specificity":0.8791,"specificity_ci":[0.7964,0.9311],"ppv":0.7027,"ppv_ci":[0.5422,0.8251],"npv":0.9412,"npv_ci":[0.8696,0.9746],"accuracy":0.8689,"f1":0.7647,"auc":0.8589,"prevalence":0.2541},"LAM_CULTIVO_BAC1":{"n":122,"TP":30,"TN":81,"FP":10,"FN":1,"sensitivity":0.9677,"sensitivity_ci":[0.8381,0.9943],"specificity":0.8901,"specificity_ci":[0.8094,0.9392],"ppv":0.75,"ppv_ci":[0.5981,0.8581],"npv":0.9878,"npv_ci":[0.9341,0.9978],"accuracy":0.9098,"f1":0.8451,"auc":0.9289,"prevalence":0.2541},"GX_CULTIVO_BAC1":{"n":122,"TP":28,"TN":89,"FP":2,"FN":3,"sensitivity":0.9032,"sensitivity_ci":[0.751,0.9665],"specificity":0.978,"specificity_ci":[0.9234,0.994],"ppv":0.9333,"ppv_ci":[0.7868,0.9815],"npv":0.9674,"npv_ci":[0.9085,0.9888],"accuracy":0.959,"f1":0.918,"auc":0.9406,"prevalence":0.2541},"ALL4":{"n":122,"TP":30,"TN":80,"FP":11,"FN":1,"sensitivity":0.9677,"sensitivity_ci":[0.8381,0.9943],"specificity":0.8791,"specificity_ci":[0.7964,0.9311],"ppv":0.7317,"ppv_ci":[0.5807,0.8431],"npv":0.9877,"npv_ci":[0.9333,0.9978],"accuracy":0.9016,"f1":0.8333,"auc":0.9234,"prevalence":0.2541}},"CD4 < 50":{"LAM":{"n":39,"TP":12,"TN":24,"FP":2,"FN":1,"sensitivity":0.9231,"sensitivity_ci":[0.6669,0.9863],"specificity":0.9231,"specificity_ci":[0.7586,0.9786],"ppv":0.8571,"ppv_ci":[0.6006,0.9599],"npv":0.96,"npv_ci":[0.8046,0.9929],"accuracy":0.9231,"f1":0.8889,"auc":0.9231,"prevalence":0.3333},"GENEXPERT":{"n":39,"TP":11,"TN":26,"FP":0,"FN":2,"sensitivity":0.8462,"sensitivity_ci":[0.5776,0.9567],"specificity":1.0,"specificity_ci":[0.8713,1.0],"ppv":1.0,"ppv_ci":[0.7412,1.0],"npv":0.9286,"npv_ci":[0.7735,0.9802],"accuracy":0.9487,"f1":0.9167,"auc":0.9231,"prevalence":0.3333},"CULTIVO":{"n":39,"TP":12,"TN":26,"FP":0,"FN":1,"sensitivity":0.9231,"sensitivity_ci":[0.6669,0.9863],"specificity":1.0,"specificity_ci":[0.8713,1.0],"ppv":1.0,"ppv_ci":[0.7575,1.0],"npv":0.963,"npv_ci":[0.8172,0.9934],"accuracy":0.9744,"f1":0.96,"auc":0.9615,"prevalence":0.3333},"BAC1":{"n":39,"TP":3,"TN":26,"FP":0,"FN":10,"sensitivity":0.2308,"sensitivity_ci":[0.0818,0.5026],"specificity":1.0,"specificity_ci":[0.8713,1.0],"ppv":1.0,"ppv_ci":[0.4385,1.0],"npv":0.7222,"npv_ci":[0.5601,0.8415],"accuracy":0.7436,"f1":0.375,"auc":0.6154,"prevalence":0.3333},"LAM_GENEXPERT":{"n":39,"TP":12,"TN":24,"FP":2,"FN":1,"sensitivity":0.9231,"sensitivity_ci":[0.6669,0.9863],"specificity":0.9231,"specificity_ci":[0.7586,0.9786],"ppv":0.8571,"ppv_ci":[0.6006,0.9599],"npv":0.96,"npv_ci":[0.8046,0.9929],"accuracy":0.9231,"f1":0.8889,"auc":0.9231,"prevalence":0.3333},"LAM_CULTIVO":{"n":39,"TP":13,"TN":24,"FP":2,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7719,1.0],"specificity":0.9231,"specificity_ci":[0.7586,0.9786],"ppv":0.8667,"ppv_ci":[0.6212,0.9626],"npv":1.0,"npv_ci":[0.862,1.0],"accuracy":0.9487,"f1":0.9286,"auc":0.9615,"prevalence":0.3333},"LAM_BAC1":{"n":39,"TP":12,"TN":24,"FP":2,"FN":1,"sensitivity":0.9231,"sensitivity_ci":[0.6669,0.9863],"specificity":0.9231,"specificity_ci":[0.7586,0.9786],"ppv":0.8571,"ppv_ci":[0.6006,0.9599],"npv":0.96,"npv_ci":[0.8046,0.9929],"accuracy":0.9231,"f1":0.8889,"auc":0.9231,"prevalence":0.3333},"GENEXPERT_CULTIVO":{"n":39,"TP":12,"TN":26,"FP":0,"FN":1,"sensitivity":0.9231,"sensitivity_ci":[0.6669,0.9863],"specificity":1.0,"specificity_ci":[0.8713,1.0],"ppv":1.0,"ppv_ci":[0.7575,1.0],"npv":0.963,"npv_ci":[0.8172,0.9934],"accuracy":0.9744,"f1":0.96,"auc":0.9615,"prevalence":0.3333},"GENEXPERT_BAC1":{"n":39,"TP":11,"TN":26,"FP":0,"FN":2,"sensitivity":0.8462,"sensitivity_ci":[0.5776,0.9567],"specificity":1.0,"specificity_ci":[0.8713,1.0],"ppv":1.0,"ppv_ci":[0.7412,1.0],"npv":0.9286,"npv_ci":[0.7735,0.9802],"accuracy":0.9487,"f1":0.9167,"auc":0.9231,"prevalence":0.3333},"CULTIVO_BAC1":{"n":39,"TP":12,"TN":26,"FP":0,"FN":1,"sensitivity":0.9231,"sensitivity_ci":[0.6669,0.9863],"specificity":1.0,"specificity_ci":[0.8713,1.0],"ppv":1.0,"ppv_ci":[0.7575,1.0],"npv":0.963,"npv_ci":[0.8172,0.9934],"accuracy":0.9744,"f1":0.96,"auc":0.9615,"prevalence":0.3333},"LAM_GX_CULTIVO":{"n":39,"TP":13,"TN":24,"FP":2,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7719,1.0],"specificity":0.9231,"specificity_ci":[0.7586,0.9786],"ppv":0.8667,"ppv_ci":[0.6212,0.9626],"npv":1.0,"npv_ci":[0.862,1.0],"accuracy":0.9487,"f1":0.9286,"auc":0.9615,"prevalence":0.3333},"LAM_GX_BAC1":{"n":39,"TP":12,"TN":24,"FP":2,"FN":1,"sensitivity":0.9231,"sensitivity_ci":[0.6669,0.9863],"specificity":0.9231,"specificity_ci":[0.7586,0.9786],"ppv":0.8571,"ppv_ci":[0.6006,0.9599],"npv":0.96,"npv_ci":[0.8046,0.9929],"accuracy":0.9231,"f1":0.8889,"auc":0.9231,"prevalence":0.3333},"LAM_CULTIVO_BAC1":{"n":39,"TP":13,"TN":24,"FP":2,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7719,1.0],"specificity":0.9231,"specificity_ci":[0.7586,0.9786],"ppv":0.8667,"ppv_ci":[0.6212,0.9626],"npv":1.0,"npv_ci":[0.862,1.0],"accuracy":0.9487,"f1":0.9286,"auc":0.9615,"prevalence":0.3333},"GX_CULTIVO_BAC1":{"n":39,"TP":12,"TN":26,"FP":0,"FN":1,"sensitivity":0.9231,"sensitivity_ci":[0.6669,0.9863],"specificity":1.0,"specificity_ci":[0.8713,1.0],"ppv":1.0,"ppv_ci":[0.7575,1.0],"npv":0.963,"npv_ci":[0.8172,0.9934],"accuracy":0.9744,"f1":0.96,"auc":0.9615,"prevalence":0.3333},"ALL4":{"n":39,"TP":13,"TN":24,"FP":2,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7719,1.0],"specificity":0.9231,"specificity_ci":[0.7586,0.9786],"ppv":0.8667,"ppv_ci":[0.6212,0.9626],"npv":1.0,"npv_ci":[0.862,1.0],"accuracy":0.9487,"f1":0.9286,"auc":0.9615,"prevalence":0.3333}},"50 ≤ CD4 < 100":{"LAM":{"n":31,"TP":1,"TN":22,"FP":6,"FN":2,"sensitivity":0.3333,"sensitivity_ci":[0.0615,0.7923],"specificity":0.7857,"specificity_ci":[0.6046,0.8979],"ppv":0.1429,"ppv_ci":[0.0257,0.5131],"npv":0.9167,"npv_ci":[0.7415,0.9768],"accuracy":0.7419,"f1":0.2,"auc":0.5595,"prevalence":0.0968},"GENEXPERT":{"n":31,"TP":1,"TN":28,"FP":0,"FN":2,"sensitivity":0.3333,"sensitivity_ci":[0.0615,0.7923],"specificity":1.0,"specificity_ci":[0.8794,1.0],"ppv":1.0,"ppv_ci":[0.2065,1.0],"npv":0.9333,"npv_ci":[0.7868,0.9815],"accuracy":0.9355,"f1":0.5,"auc":0.6667,"prevalence":0.0968},"CULTIVO":{"n":31,"TP":2,"TN":28,"FP":0,"FN":1,"sensitivity":0.6667,"sensitivity_ci":[0.2077,0.9385],"specificity":1.0,"specificity_ci":[0.8794,1.0],"ppv":1.0,"ppv_ci":[0.3424,1.0],"npv":0.9655,"npv_ci":[0.8282,0.9939],"accuracy":0.9677,"f1":0.8,"auc":0.8333,"prevalence":0.0968},"BAC1":{"n":31,"TP":0,"TN":27,"FP":1,"FN":3,"sensitivity":0.0,"sensitivity_ci":[0.0,0.5615],"specificity":0.9643,"specificity_ci":[0.8229,0.9937],"ppv":0.0,"ppv_ci":[0.0,0.7935],"npv":0.9,"npv_ci":[0.7438,0.9654],"accuracy":0.871,"f1":0.0,"auc":0.4821,"prevalence":0.0968},"LAM_GENEXPERT":{"n":31,"TP":1,"TN":22,"FP":6,"FN":2,"sensitivity":0.3333,"sensitivity_ci":[0.0615,0.7923],"specificity":0.7857,"specificity_ci":[0.6046,0.8979],"ppv":0.1429,"ppv_ci":[0.0257,0.5131],"npv":0.9167,"npv_ci":[0.7415,0.9768],"accuracy":0.7419,"f1":0.2,"auc":0.5595,"prevalence":0.0968},"LAM_CULTIVO":{"n":31,"TP":2,"TN":22,"FP":6,"FN":1,"sensitivity":0.6667,"sensitivity_ci":[0.2077,0.9385],"specificity":0.7857,"specificity_ci":[0.6046,0.8979],"ppv":0.25,"ppv_ci":[0.0715,0.5907],"npv":0.9565,"npv_ci":[0.7901,0.9923],"accuracy":0.7742,"f1":0.3636,"auc":0.7262,"prevalence":0.0968},"LAM_BAC1":{"n":31,"TP":1,"TN":22,"FP":6,"FN":2,"sensitivity":0.3333,"sensitivity_ci":[0.0615,0.7923],"specificity":0.7857,"specificity_ci":[0.6046,0.8979],"ppv":0.1429,"ppv_ci":[0.0257,0.5131],"npv":0.9167,"npv_ci":[0.7415,0.9768],"accuracy":0.7419,"f1":0.2,"auc":0.5595,"prevalence":0.0968},"GENEXPERT_CULTIVO":{"n":31,"TP":2,"TN":28,"FP":0,"FN":1,"sensitivity":0.6667,"sensitivity_ci":[0.2077,0.9385],"specificity":1.0,"specificity_ci":[0.8794,1.0],"ppv":1.0,"ppv_ci":[0.3424,1.0],"npv":0.9655,"npv_ci":[0.8282,0.9939],"accuracy":0.9677,"f1":0.8,"auc":0.8333,"prevalence":0.0968},"GENEXPERT_BAC1":{"n":31,"TP":1,"TN":27,"FP":1,"FN":2,"sensitivity":0.3333,"sensitivity_ci":[0.0615,0.7923],"specificity":0.9643,"specificity_ci":[0.8229,0.9937],"ppv":0.5,"ppv_ci":[0.0945,0.9055],"npv":0.931,"npv_ci":[0.7804,0.9809],"accuracy":0.9032,"f1":0.4,"auc":0.6488,"prevalence":0.0968},"CULTIVO_BAC1":{"n":31,"TP":2,"TN":27,"FP":1,"FN":1,"sensitivity":0.6667,"sensitivity_ci":[0.2077,0.9385],"specificity":0.9643,"specificity_ci":[0.8229,0.9937],"ppv":0.6667,"ppv_ci":[0.2077,0.9385],"npv":0.9643,"npv_ci":[0.8229,0.9937],"accuracy":0.9355,"f1":0.6667,"auc":0.8155,"prevalence":0.0968},"LAM_GX_CULTIVO":{"n":31,"TP":2,"TN":22,"FP":6,"FN":1,"sensitivity":0.6667,"sensitivity_ci":[0.2077,0.9385],"specificity":0.7857,"specificity_ci":[0.6046,0.8979],"ppv":0.25,"ppv_ci":[0.0715,0.5907],"npv":0.9565,"npv_ci":[0.7901,0.9923],"accuracy":0.7742,"f1":0.3636,"auc":0.7262,"prevalence":0.0968},"LAM_GX_BAC1":{"n":31,"TP":1,"TN":22,"FP":6,"FN":2,"sensitivity":0.3333,"sensitivity_ci":[0.0615,0.7923],"specificity":0.7857,"specificity_ci":[0.6046,0.8979],"ppv":0.1429,"ppv_ci":[0.0257,0.5131],"npv":0.9167,"npv_ci":[0.7415,0.9768],"accuracy":0.7419,"f1":0.2,"auc":0.5595,"prevalence":0.0968},"LAM_CULTIVO_BAC1":{"n":31,"TP":2,"TN":22,"FP":6,"FN":1,"sensitivity":0.6667,"sensitivity_ci":[0.2077,0.9385],"specificity":0.7857,"specificity_ci":[0.6046,0.8979],"ppv":0.25,"ppv_ci":[0.0715,0.5907],"npv":0.9565,"npv_ci":[0.7901,0.9923],"accuracy":0.7742,"f1":0.3636,"auc":0.7262,"prevalence":0.0968},"GX_CULTIVO_BAC1":{"n":31,"TP":2,"TN":27,"FP":1,"FN":1,"sensitivity":0.6667,"sensitivity_ci":[0.2077,0.9385],"specificity":0.9643,"specificity_ci":[0.8229,0.9937],"ppv":0.6667,"ppv_ci":[0.2077,0.9385],"npv":0.9643,"npv_ci":[0.8229,0.9937],"accuracy":0.9355,"f1":0.6667,"auc":0.8155,"prevalence":0.0968},"ALL4":{"n":31,"TP":2,"TN":22,"FP":6,"FN":1,"sensitivity":0.6667,"sensitivity_ci":[0.2077,0.9385],"specificity":0.7857,"specificity_ci":[0.6046,0.8979],"ppv":0.25,"ppv_ci":[0.0715,0.5907],"npv":0.9565,"npv_ci":[0.7901,0.9923],"accuracy":0.7742,"f1":0.3636,"auc":0.7262,"prevalence":0.0968}},"100 ≤ CD4 ≤ 200":{"LAM":{"n":18,"TP":3,"TN":11,"FP":1,"FN":3,"sensitivity":0.5,"sensitivity_ci":[0.1876,0.8124],"specificity":0.9167,"specificity_ci":[0.6461,0.9851],"ppv":0.75,"ppv_ci":[0.3006,0.9544],"npv":0.7857,"npv_ci":[0.5241,0.9243],"accuracy":0.7778,"f1":0.6,"auc":0.7083,"prevalence":0.3333},"GENEXPERT":{"n":18,"TP":5,"TN":11,"FP":1,"FN":1,"sensitivity":0.8333,"sensitivity_ci":[0.4365,0.9699],"specificity":0.9167,"specificity_ci":[0.6461,0.9851],"ppv":0.8333,"ppv_ci":[0.4365,0.9699],"npv":0.9167,"npv_ci":[0.6461,0.9851],"accuracy":0.8889,"f1":0.8333,"auc":0.875,"prevalence":0.3333},"CULTIVO":{"n":18,"TP":6,"TN":12,"FP":0,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.6097,1.0],"specificity":1.0,"specificity_ci":[0.7575,1.0],"ppv":1.0,"ppv_ci":[0.6097,1.0],"npv":1.0,"npv_ci":[0.7575,1.0],"accuracy":1.0,"f1":1.0,"auc":1.0,"prevalence":0.3333},"BAC1":{"n":18,"TP":1,"TN":12,"FP":0,"FN":5,"sensitivity":0.1667,"sensitivity_ci":[0.0301,0.5635],"specificity":1.0,"specificity_ci":[0.7575,1.0],"ppv":1.0,"ppv_ci":[0.2065,1.0],"npv":0.7059,"npv_ci":[0.4687,0.8672],"accuracy":0.7222,"f1":0.2857,"auc":0.5833,"prevalence":0.3333},"LAM_GENEXPERT":{"n":18,"TP":5,"TN":10,"FP":2,"FN":1,"sensitivity":0.8333,"sensitivity_ci":[0.4365,0.9699],"specificity":0.8333,"specificity_ci":[0.552,0.953],"ppv":0.7143,"ppv_ci":[0.3589,0.9178],"npv":0.9091,"npv_ci":[0.6226,0.9838],"accuracy":0.8333,"f1":0.7692,"auc":0.8333,"prevalence":0.3333},"LAM_CULTIVO":{"n":18,"TP":6,"TN":11,"FP":1,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.6097,1.0],"specificity":0.9167,"specificity_ci":[0.6461,0.9851],"ppv":0.8571,"ppv_ci":[0.4869,0.9743],"npv":1.0,"npv_ci":[0.7412,1.0],"accuracy":0.9444,"f1":0.9231,"auc":0.9583,"prevalence":0.3333},"LAM_BAC1":{"n":18,"TP":3,"TN":11,"FP":1,"FN":3,"sensitivity":0.5,"sensitivity_ci":[0.1876,0.8124],"specificity":0.9167,"specificity_ci":[0.6461,0.9851],"ppv":0.75,"ppv_ci":[0.3006,0.9544],"npv":0.7857,"npv_ci":[0.5241,0.9243],"accuracy":0.7778,"f1":0.6,"auc":0.7083,"prevalence":0.3333},"GENEXPERT_CULTIVO":{"n":18,"TP":6,"TN":11,"FP":1,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.6097,1.0],"specificity":0.9167,"specificity_ci":[0.6461,0.9851],"ppv":0.8571,"ppv_ci":[0.4869,0.9743],"npv":1.0,"npv_ci":[0.7412,1.0],"accuracy":0.9444,"f1":0.9231,"auc":0.9583,"prevalence":0.3333},"GENEXPERT_BAC1":{"n":18,"TP":5,"TN":11,"FP":1,"FN":1,"sensitivity":0.8333,"sensitivity_ci":[0.4365,0.9699],"specificity":0.9167,"specificity_ci":[0.6461,0.9851],"ppv":0.8333,"ppv_ci":[0.4365,0.9699],"npv":0.9167,"npv_ci":[0.6461,0.9851],"accuracy":0.8889,"f1":0.8333,"auc":0.875,"prevalence":0.3333},"CULTIVO_BAC1":{"n":18,"TP":6,"TN":12,"FP":0,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.6097,1.0],"specificity":1.0,"specificity_ci":[0.7575,1.0],"ppv":1.0,"ppv_ci":[0.6097,1.0],"npv":1.0,"npv_ci":[0.7575,1.0],"accuracy":1.0,"f1":1.0,"auc":1.0,"prevalence":0.3333},"LAM_GX_CULTIVO":{"n":18,"TP":6,"TN":10,"FP":2,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.6097,1.0],"specificity":0.8333,"specificity_ci":[0.552,0.953],"ppv":0.75,"ppv_ci":[0.4093,0.9285],"npv":1.0,"npv_ci":[0.7225,1.0],"accuracy":0.8889,"f1":0.8571,"auc":0.9167,"prevalence":0.3333},"LAM_GX_BAC1":{"n":18,"TP":5,"TN":10,"FP":2,"FN":1,"sensitivity":0.8333,"sensitivity_ci":[0.4365,0.9699],"specificity":0.8333,"specificity_ci":[0.552,0.953],"ppv":0.7143,"ppv_ci":[0.3589,0.9178],"npv":0.9091,"npv_ci":[0.6226,0.9838],"accuracy":0.8333,"f1":0.7692,"auc":0.8333,"prevalence":0.3333},"LAM_CULTIVO_BAC1":{"n":18,"TP":6,"TN":11,"FP":1,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.6097,1.0],"specificity":0.9167,"specificity_ci":[0.6461,0.9851],"ppv":0.8571,"ppv_ci":[0.4869,0.9743],"npv":1.0,"npv_ci":[0.7412,1.0],"accuracy":0.9444,"f1":0.9231,"auc":0.9583,"prevalence":0.3333},"GX_CULTIVO_BAC1":{"n":18,"TP":6,"TN":11,"FP":1,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.6097,1.0],"specificity":0.9167,"specificity_ci":[0.6461,0.9851],"ppv":0.8571,"ppv_ci":[0.4869,0.9743],"npv":1.0,"npv_ci":[0.7412,1.0],"accuracy":0.9444,"f1":0.9231,"auc":0.9583,"prevalence":0.3333},"ALL4":{"n":18,"TP":6,"TN":10,"FP":2,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.6097,1.0],"specificity":0.8333,"specificity_ci":[0.552,0.953],"ppv":0.75,"ppv_ci":[0.4093,0.9285],"npv":1.0,"npv_ci":[0.7225,1.0],"accuracy":0.8889,"f1":0.8571,"auc":0.9167,"prevalence":0.3333}},"CD4 > 200":{"LAM":{"n":34,"TP":6,"TN":24,"FP":1,"FN":3,"sensitivity":0.6667,"sensitivity_ci":[0.3542,0.8794],"specificity":0.96,"specificity_ci":[0.8046,0.9929],"ppv":0.8571,"ppv_ci":[0.4869,0.9743],"npv":0.8889,"npv_ci":[0.7194,0.9615],"accuracy":0.8824,"f1":0.75,"auc":0.8133,"prevalence":0.2647},"GENEXPERT":{"n":34,"TP":7,"TN":25,"FP":0,"FN":2,"sensitivity":0.7778,"sensitivity_ci":[0.4526,0.9368],"specificity":1.0,"specificity_ci":[0.8668,1.0],"ppv":1.0,"ppv_ci":[0.6457,1.0],"npv":0.9259,"npv_ci":[0.7663,0.9794],"accuracy":0.9412,"f1":0.875,"auc":0.8889,"prevalence":0.2647},"CULTIVO":{"n":34,"TP":8,"TN":25,"FP":0,"FN":1,"sensitivity":0.8889,"sensitivity_ci":[0.565,0.9801],"specificity":1.0,"specificity_ci":[0.8668,1.0],"ppv":1.0,"ppv_ci":[0.6756,1.0],"npv":0.9615,"npv_ci":[0.8111,0.9932],"accuracy":0.9706,"f1":0.9412,"auc":0.9444,"prevalence":0.2647},"BAC1":{"n":34,"TP":1,"TN":25,"FP":0,"FN":8,"sensitivity":0.1111,"sensitivity_ci":[0.0199,0.435],"specificity":1.0,"specificity_ci":[0.8668,1.0],"ppv":1.0,"ppv_ci":[0.2065,1.0],"npv":0.7576,"npv_ci":[0.5898,0.8717],"accuracy":0.7647,"f1":0.2,"auc":0.5556,"prevalence":0.2647},"LAM_GENEXPERT":{"n":34,"TP":8,"TN":24,"FP":1,"FN":1,"sensitivity":0.8889,"sensitivity_ci":[0.565,0.9801],"specificity":0.96,"specificity_ci":[0.8046,0.9929],"ppv":0.8889,"ppv_ci":[0.565,0.9801],"npv":0.96,"npv_ci":[0.8046,0.9929],"accuracy":0.9412,"f1":0.8889,"auc":0.9244,"prevalence":0.2647},"LAM_CULTIVO":{"n":34,"TP":9,"TN":24,"FP":1,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7008,1.0],"specificity":0.96,"specificity_ci":[0.8046,0.9929],"ppv":0.9,"ppv_ci":[0.5958,0.9821],"npv":1.0,"npv_ci":[0.862,1.0],"accuracy":0.9706,"f1":0.9474,"auc":0.98,"prevalence":0.2647},"LAM_BAC1":{"n":34,"TP":6,"TN":24,"FP":1,"FN":3,"sensitivity":0.6667,"sensitivity_ci":[0.3542,0.8794],"specificity":0.96,"specificity_ci":[0.8046,0.9929],"ppv":0.8571,"ppv_ci":[0.4869,0.9743],"npv":0.8889,"npv_ci":[0.7194,0.9615],"accuracy":0.8824,"f1":0.75,"auc":0.8133,"prevalence":0.2647},"GENEXPERT_CULTIVO":{"n":34,"TP":8,"TN":25,"FP":0,"FN":1,"sensitivity":0.8889,"sensitivity_ci":[0.565,0.9801],"specificity":1.0,"specificity_ci":[0.8668,1.0],"ppv":1.0,"ppv_ci":[0.6756,1.0],"npv":0.9615,"npv_ci":[0.8111,0.9932],"accuracy":0.9706,"f1":0.9412,"auc":0.9444,"prevalence":0.2647},"GENEXPERT_BAC1":{"n":34,"TP":7,"TN":25,"FP":0,"FN":2,"sensitivity":0.7778,"sensitivity_ci":[0.4526,0.9368],"specificity":1.0,"specificity_ci":[0.8668,1.0],"ppv":1.0,"ppv_ci":[0.6457,1.0],"npv":0.9259,"npv_ci":[0.7663,0.9794],"accuracy":0.9412,"f1":0.875,"auc":0.8889,"prevalence":0.2647},"CULTIVO_BAC1":{"n":34,"TP":8,"TN":25,"FP":0,"FN":1,"sensitivity":0.8889,"sensitivity_ci":[0.565,0.9801],"specificity":1.0,"specificity_ci":[0.8668,1.0],"ppv":1.0,"ppv_ci":[0.6756,1.0],"npv":0.9615,"npv_ci":[0.8111,0.9932],"accuracy":0.9706,"f1":0.9412,"auc":0.9444,"prevalence":0.2647},"LAM_GX_CULTIVO":{"n":34,"TP":9,"TN":24,"FP":1,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7008,1.0],"specificity":0.96,"specificity_ci":[0.8046,0.9929],"ppv":0.9,"ppv_ci":[0.5958,0.9821],"npv":1.0,"npv_ci":[0.862,1.0],"accuracy":0.9706,"f1":0.9474,"auc":0.98,"prevalence":0.2647},"LAM_GX_BAC1":{"n":34,"TP":8,"TN":24,"FP":1,"FN":1,"sensitivity":0.8889,"sensitivity_ci":[0.565,0.9801],"specificity":0.96,"specificity_ci":[0.8046,0.9929],"ppv":0.8889,"ppv_ci":[0.565,0.9801],"npv":0.96,"npv_ci":[0.8046,0.9929],"accuracy":0.9412,"f1":0.8889,"auc":0.9244,"prevalence":0.2647},"LAM_CULTIVO_BAC1":{"n":34,"TP":9,"TN":24,"FP":1,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7008,1.0],"specificity":0.96,"specificity_ci":[0.8046,0.9929],"ppv":0.9,"ppv_ci":[0.5958,0.9821],"npv":1.0,"npv_ci":[0.862,1.0],"accuracy":0.9706,"f1":0.9474,"auc":0.98,"prevalence":0.2647},"GX_CULTIVO_BAC1":{"n":34,"TP":8,"TN":25,"FP":0,"FN":1,"sensitivity":0.8889,"sensitivity_ci":[0.565,0.9801],"specificity":1.0,"specificity_ci":[0.8668,1.0],"ppv":1.0,"ppv_ci":[0.6756,1.0],"npv":0.9615,"npv_ci":[0.8111,0.9932],"accuracy":0.9706,"f1":0.9412,"auc":0.9444,"prevalence":0.2647},"ALL4":{"n":34,"TP":9,"TN":24,"FP":1,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7008,1.0],"specificity":0.96,"specificity_ci":[0.8046,0.9929],"ppv":0.9,"ppv_ci":[0.5958,0.9821],"npv":1.0,"npv_ci":[0.862,1.0],"accuracy":0.9706,"f1":0.9474,"auc":0.98,"prevalence":0.2647}},"CD4 < 100":{"LAM":{"n":70,"TP":13,"TN":46,"FP":8,"FN":3,"sensitivity":0.8125,"sensitivity_ci":[0.5699,0.9341],"specificity":0.8519,"specificity_ci":[0.734,0.923],"ppv":0.619,"ppv_ci":[0.4088,0.7925],"npv":0.9388,"npv_ci":[0.8348,0.979],"accuracy":0.8429,"f1":0.7027,"auc":0.8322,"prevalence":0.2286},"GENEXPERT":{"n":70,"TP":12,"TN":54,"FP":0,"FN":4,"sensitivity":0.75,"sensitivity_ci":[0.505,0.8982],"specificity":1.0,"specificity_ci":[0.9336,1.0],"ppv":1.0,"ppv_ci":[0.7575,1.0],"npv":0.931,"npv_ci":[0.8357,0.9729],"accuracy":0.9429,"f1":0.8571,"auc":0.875,"prevalence":0.2286},"CULTIVO":{"n":70,"TP":14,"TN":54,"FP":0,"FN":2,"sensitivity":0.875,"sensitivity_ci":[0.6398,0.965],"specificity":1.0,"specificity_ci":[0.9336,1.0],"ppv":1.0,"ppv_ci":[0.7847,1.0],"npv":0.9643,"npv_ci":[0.8788,0.9902],"accuracy":0.9714,"f1":0.9333,"auc":0.9375,"prevalence":0.2286},"BAC1":{"n":70,"TP":3,"TN":53,"FP":1,"FN":13,"sensitivity":0.1875,"sensitivity_ci":[0.0659,0.4301],"specificity":0.9815,"specificity_ci":[0.9023,0.9967],"ppv":0.75,"ppv_ci":[0.3006,0.9544],"npv":0.803,"npv_ci":[0.6916,0.8811],"accuracy":0.8,"f1":0.3,"auc":0.5845,"prevalence":0.2286},"LAM_GENEXPERT":{"n":70,"TP":13,"TN":46,"FP":8,"FN":3,"sensitivity":0.8125,"sensitivity_ci":[0.5699,0.9341],"specificity":0.8519,"specificity_ci":[0.734,0.923],"ppv":0.619,"ppv_ci":[0.4088,0.7925],"npv":0.9388,"npv_ci":[0.8348,0.979],"accuracy":0.8429,"f1":0.7027,"auc":0.8322,"prevalence":0.2286},"LAM_CULTIVO":{"n":70,"TP":15,"TN":46,"FP":8,"FN":1,"sensitivity":0.9375,"sensitivity_ci":[0.7167,0.9889],"specificity":0.8519,"specificity_ci":[0.734,0.923],"ppv":0.6522,"ppv_ci":[0.4489,0.8119],"npv":0.9787,"npv_ci":[0.8889,0.9962],"accuracy":0.8714,"f1":0.7692,"auc":0.8947,"prevalence":0.2286},"LAM_BAC1":{"n":70,"TP":13,"TN":46,"FP":8,"FN":3,"sensitivity":0.8125,"sensitivity_ci":[0.5699,0.9341],"specificity":0.8519,"specificity_ci":[0.734,0.923],"ppv":0.619,"ppv_ci":[0.4088,0.7925],"npv":0.9388,"npv_ci":[0.8348,0.979],"accuracy":0.8429,"f1":0.7027,"auc":0.8322,"prevalence":0.2286},"GENEXPERT_CULTIVO":{"n":70,"TP":14,"TN":54,"FP":0,"FN":2,"sensitivity":0.875,"sensitivity_ci":[0.6398,0.965],"specificity":1.0,"specificity_ci":[0.9336,1.0],"ppv":1.0,"ppv_ci":[0.7847,1.0],"npv":0.9643,"npv_ci":[0.8788,0.9902],"accuracy":0.9714,"f1":0.9333,"auc":0.9375,"prevalence":0.2286},"GENEXPERT_BAC1":{"n":70,"TP":12,"TN":53,"FP":1,"FN":4,"sensitivity":0.75,"sensitivity_ci":[0.505,0.8982],"specificity":0.9815,"specificity_ci":[0.9023,0.9967],"ppv":0.9231,"ppv_ci":[0.6669,0.9863],"npv":0.9298,"npv_ci":[0.833,0.9724],"accuracy":0.9286,"f1":0.8276,"auc":0.8657,"prevalence":0.2286},"CULTIVO_BAC1":{"n":70,"TP":14,"TN":53,"FP":1,"FN":2,"sensitivity":0.875,"sensitivity_ci":[0.6398,0.965],"specificity":0.9815,"specificity_ci":[0.9023,0.9967],"ppv":0.9333,"ppv_ci":[0.7018,0.9881],"npv":0.9636,"npv_ci":[0.8768,0.99],"accuracy":0.9571,"f1":0.9032,"auc":0.9282,"prevalence":0.2286},"LAM_GX_CULTIVO":{"n":70,"TP":15,"TN":46,"FP":8,"FN":1,"sensitivity":0.9375,"sensitivity_ci":[0.7167,0.9889],"specificity":0.8519,"specificity_ci":[0.734,0.923],"ppv":0.6522,"ppv_ci":[0.4489,0.8119],"npv":0.9787,"npv_ci":[0.8889,0.9962],"accuracy":0.8714,"f1":0.7692,"auc":0.8947,"prevalence":0.2286},"LAM_GX_BAC1":{"n":70,"TP":13,"TN":46,"FP":8,"FN":3,"sensitivity":0.8125,"sensitivity_ci":[0.5699,0.9341],"specificity":0.8519,"specificity_ci":[0.734,0.923],"ppv":0.619,"ppv_ci":[0.4088,0.7925],"npv":0.9388,"npv_ci":[0.8348,0.979],"accuracy":0.8429,"f1":0.7027,"auc":0.8322,"prevalence":0.2286},"LAM_CULTIVO_BAC1":{"n":70,"TP":15,"TN":46,"FP":8,"FN":1,"sensitivity":0.9375,"sensitivity_ci":[0.7167,0.9889],"specificity":0.8519,"specificity_ci":[0.734,0.923],"ppv":0.6522,"ppv_ci":[0.4489,0.8119],"npv":0.9787,"npv_ci":[0.8889,0.9962],"accuracy":0.8714,"f1":0.7692,"auc":0.8947,"prevalence":0.2286},"GX_CULTIVO_BAC1":{"n":70,"TP":14,"TN":53,"FP":1,"FN":2,"sensitivity":0.875,"sensitivity_ci":[0.6398,0.965],"specificity":0.9815,"specificity_ci":[0.9023,0.9967],"ppv":0.9333,"ppv_ci":[0.7018,0.9881],"npv":0.9636,"npv_ci":[0.8768,0.99],"accuracy":0.9571,"f1":0.9032,"auc":0.9282,"prevalence":0.2286},"ALL4":{"n":70,"TP":15,"TN":46,"FP":8,"FN":1,"sensitivity":0.9375,"sensitivity_ci":[0.7167,0.9889],"specificity":0.8519,"specificity_ci":[0.734,0.923],"ppv":0.6522,"ppv_ci":[0.4489,0.8119],"npv":0.9787,"npv_ci":[0.8889,0.9962],"accuracy":0.8714,"f1":0.7692,"auc":0.8947,"prevalence":0.2286}},"CD4 ≥ 100":{"LAM":{"n":52,"TP":9,"TN":35,"FP":2,"FN":6,"sensitivity":0.6,"sensitivity_ci":[0.3575,0.8018],"specificity":0.9459,"specificity_ci":[0.823,0.985],"ppv":0.8182,"ppv_ci":[0.523,0.9486],"npv":0.8537,"npv_ci":[0.7156,0.9312],"accuracy":0.8462,"f1":0.6923,"auc":0.773,"prevalence":0.2885},"GENEXPERT":{"n":52,"TP":12,"TN":36,"FP":1,"FN":3,"sensitivity":0.8,"sensitivity_ci":[0.5481,0.9295],"specificity":0.973,"specificity_ci":[0.8618,0.9952],"ppv":0.9231,"ppv_ci":[0.6669,0.9863],"npv":0.9231,"npv_ci":[0.7968,0.9735],"accuracy":0.9231,"f1":0.8571,"auc":0.8865,"prevalence":0.2885},"CULTIVO":{"n":52,"TP":14,"TN":37,"FP":0,"FN":1,"sensitivity":0.9333,"sensitivity_ci":[0.7018,0.9881],"specificity":1.0,"specificity_ci":[0.9059,1.0],"ppv":1.0,"ppv_ci":[0.7847,1.0],"npv":0.9737,"npv_ci":[0.865,0.9953],"accuracy":0.9808,"f1":0.9655,"auc":0.9667,"prevalence":0.2885},"BAC1":{"n":52,"TP":2,"TN":37,"FP":0,"FN":13,"sensitivity":0.1333,"sensitivity_ci":[0.0374,0.3788],"specificity":1.0,"specificity_ci":[0.9059,1.0],"ppv":1.0,"ppv_ci":[0.3424,1.0],"npv":0.74,"npv_ci":[0.6045,0.8413],"accuracy":0.75,"f1":0.2353,"auc":0.5667,"prevalence":0.2885},"LAM_GENEXPERT":{"n":52,"TP":13,"TN":34,"FP":3,"FN":2,"sensitivity":0.8667,"sensitivity_ci":[0.6212,0.9626],"specificity":0.9189,"specificity_ci":[0.787,0.972],"ppv":0.8125,"ppv_ci":[0.5699,0.9341],"npv":0.9444,"npv_ci":[0.8186,0.9846],"accuracy":0.9038,"f1":0.8387,"auc":0.8928,"prevalence":0.2885},"LAM_CULTIVO":{"n":52,"TP":15,"TN":35,"FP":2,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7961,1.0],"specificity":0.9459,"specificity_ci":[0.823,0.985],"ppv":0.8824,"ppv_ci":[0.6566,0.9671],"npv":1.0,"npv_ci":[0.9011,1.0],"accuracy":0.9615,"f1":0.9375,"auc":0.973,"prevalence":0.2885},"LAM_BAC1":{"n":52,"TP":9,"TN":35,"FP":2,"FN":6,"sensitivity":0.6,"sensitivity_ci":[0.3575,0.8018],"specificity":0.9459,"specificity_ci":[0.823,0.985],"ppv":0.8182,"ppv_ci":[0.523,0.9486],"npv":0.8537,"npv_ci":[0.7156,0.9312],"accuracy":0.8462,"f1":0.6923,"auc":0.773,"prevalence":0.2885},"GENEXPERT_CULTIVO":{"n":52,"TP":14,"TN":36,"FP":1,"FN":1,"sensitivity":0.9333,"sensitivity_ci":[0.7018,0.9881],"specificity":0.973,"specificity_ci":[0.8618,0.9952],"ppv":0.9333,"ppv_ci":[0.7018,0.9881],"npv":0.973,"npv_ci":[0.8618,0.9952],"accuracy":0.9615,"f1":0.9333,"auc":0.9532,"prevalence":0.2885},"GENEXPERT_BAC1":{"n":52,"TP":12,"TN":36,"FP":1,"FN":3,"sensitivity":0.8,"sensitivity_ci":[0.5481,0.9295],"specificity":0.973,"specificity_ci":[0.8618,0.9952],"ppv":0.9231,"ppv_ci":[0.6669,0.9863],"npv":0.9231,"npv_ci":[0.7968,0.9735],"accuracy":0.9231,"f1":0.8571,"auc":0.8865,"prevalence":0.2885},"CULTIVO_BAC1":{"n":52,"TP":14,"TN":37,"FP":0,"FN":1,"sensitivity":0.9333,"sensitivity_ci":[0.7018,0.9881],"specificity":1.0,"specificity_ci":[0.9059,1.0],"ppv":1.0,"ppv_ci":[0.7847,1.0],"npv":0.9737,"npv_ci":[0.865,0.9953],"accuracy":0.9808,"f1":0.9655,"auc":0.9667,"prevalence":0.2885},"LAM_GX_CULTIVO":{"n":52,"TP":15,"TN":34,"FP":3,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7961,1.0],"specificity":0.9189,"specificity_ci":[0.787,0.972],"ppv":0.8333,"ppv_ci":[0.6078,0.9416],"npv":1.0,"npv_ci":[0.8985,1.0],"accuracy":0.9423,"f1":0.9091,"auc":0.9595,"prevalence":0.2885},"LAM_GX_BAC1":{"n":52,"TP":13,"TN":34,"FP":3,"FN":2,"sensitivity":0.8667,"sensitivity_ci":[0.6212,0.9626],"specificity":0.9189,"specificity_ci":[0.787,0.972],"ppv":0.8125,"ppv_ci":[0.5699,0.9341],"npv":0.9444,"npv_ci":[0.8186,0.9846],"accuracy":0.9038,"f1":0.8387,"auc":0.8928,"prevalence":0.2885},"LAM_CULTIVO_BAC1":{"n":52,"TP":15,"TN":35,"FP":2,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7961,1.0],"specificity":0.9459,"specificity_ci":[0.823,0.985],"ppv":0.8824,"ppv_ci":[0.6566,0.9671],"npv":1.0,"npv_ci":[0.9011,1.0],"accuracy":0.9615,"f1":0.9375,"auc":0.973,"prevalence":0.2885},"GX_CULTIVO_BAC1":{"n":52,"TP":14,"TN":36,"FP":1,"FN":1,"sensitivity":0.9333,"sensitivity_ci":[0.7018,0.9881],"specificity":0.973,"specificity_ci":[0.8618,0.9952],"ppv":0.9333,"ppv_ci":[0.7018,0.9881],"npv":0.973,"npv_ci":[0.8618,0.9952],"accuracy":0.9615,"f1":0.9333,"auc":0.9532,"prevalence":0.2885},"ALL4":{"n":52,"TP":15,"TN":34,"FP":3,"FN":0,"sensitivity":1.0,"sensitivity_ci":[0.7961,1.0],"specificity":0.9189,"specificity_ci":[0.787,0.972],"ppv":0.8333,"ppv_ci":[0.6078,0.9416],"npv":1.0,"npv_ci":[0.8985,1.0],"accuracy":0.9423,"f1":0.9091,"auc":0.9595,"prevalence":0.2885}}};
+
+const ESTRATOS = ['Overall','CD4 < 100','CD4 ≥ 100','CD4 < 50','50 ≤ CD4 < 100','100 ≤ CD4 ≤ 200','CD4 > 200'];
+const ESTRATO_N = {'Overall':122,'CD4 < 100':70,'CD4 ≥ 100':52,'CD4 < 50':39,'50 ≤ CD4 < 100':31,'100 ≤ CD4 ≤ 200':18,'CD4 > 200':34};
+const ESTRATO_NUEVO = {};
+const PRUEBAS = ['LAM','GENEXPERT','CULTIVO','BAC1'];
+const ETIQ = {
+  'LAM':'LAM','GENEXPERT':'GeneXpert','CULTIVO':'Cultivo MTBC','BAC1':'Baciloscopía'
+};
+const COLORES = ['#1a4a8a','#0f6e56','#7a2040','#7a5c00'];
+const COLORES_A = ['rgba(26,74,138,.14)','rgba(15,110,86,.14)','rgba(122,32,64,.14)','rgba(122,92,0,.14)'];
+let graficos = {};
+
+// ---- UTILIDADES ----
+function descargarGrafico(id, nombre){
+  const c = document.getElementById(id);
+  const a = document.createElement('a');
+  a.download = nombre+'.png';
+  a.href = c.toDataURL('image/png',1.0);
+  a.click();
+}
+
+function verPanel(id, btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  btn.classList.add('active');
+  const fn = {roc:dibujarROC,heatmap:dibujarHeatmap,confusion:dibujarCM,
+               tendencia:dibujarTendencia,radar:dibujarRadar,sankey:dibujarSankey,
+               tabla:dibujarTabla,insights:dibujarInsights};
+  if(fn[id]) fn[id]();
+}
+
+// ---- FOREST PLOT ----
+
+// Estado de checkboxes (todos activos por defecto)
+const forestActivos = {};
+ESTRATOS.forEach(g => forestActivos[g] = true);
+
+function iniciarCheckboxes(){
+  const cont = document.getElementById('forest-checks');
+  if(!cont) return;
+  cont.innerHTML = ESTRATOS.map(g => `
+    <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;color:var(--tinta)">
+      <input type="checkbox" id="chk-${g.replace(/[^a-z0-9]/gi,'_')}"
+        ${forestActivos[g]?'checked':''}
+        onchange="toggleEstrato('${g}',this.checked)"
+        style="width:13px;height:13px;cursor:pointer;accent-color:var(--azul)">
+      <span style="flex:1">${g}</span>
+      <span style="font-family:var(--mono);font-size:10px;color:var(--tinta3)">n=${ESTRATO_N[g]}</span>
+    </label>`).join('');
+}
+
+function toggleEstrato(g, activo){
+  forestActivos[g] = activo;
+  dibujarForest();
+}
+
+function selTodos(val){
+  ESTRATOS.forEach(g=>{
+    forestActivos[g]=val;
+    const el=document.getElementById('chk-'+g.replace(/[^a-z0-9]/gi,'_'));
+    if(el) el.checked=val;
+  });
+  dibujarForest();
+}
+
+function barraForest(val,lo,hi,color){
+  const lp=lo*100,hp=hi*100,vp=val*100,cw=hp-lp;
+  return `<div style="position:relative;height:16px;width:100%">
+    <div style="position:absolute;top:50%;left:0;right:0;height:.5px;background:#e8e6e0"></div>
+    <div style="position:absolute;top:50%;height:2px;left:${lp}%;width:${cw}%;transform:translateY(-50%);background:${color};opacity:.33;border-radius:1px"></div>
+    <div style="position:absolute;top:50%;left:${lp}%;width:1.5px;height:8px;transform:translate(-50%,-50%);background:${color};opacity:.7"></div>
+    <div style="position:absolute;top:50%;left:${hp}%;width:1.5px;height:8px;transform:translate(-50%,-50%);background:${color};opacity:.7"></div>
+    <div style="position:absolute;top:50%;left:${vp}%;transform:translate(-50%,-50%) rotate(45deg);width:7px;height:7px;background:${color}"></div>
+  </div>`;
+}
+
+function dibujarForest(){
+  let h='';
+  ESTRATOS.forEach(g=>{
+    if(!forestActivos[g]) return;
+    h+=`<div class="forest-grupo">
+      <span>${g}</span>
+      <span style="font-weight:400;color:var(--tinta3);font-size:10px">n = ${ESTRATO_N[g]}</span>
+    </div>`;
+    PRUEBAS.forEach(p=>{
+      const r=DATOS[g][p]; if(!r)return;
+      const combo=p.includes('_');
+      const {sensitivity:s,sensitivity_ci:sci,specificity:sp,specificity_ci:spc,n,prevalence:prev}=r;
+      h+=`<div class="forest-fila">
+        <div class="forest-col ${combo?'combo':'nombre'}" style="padding-left:${combo?'18px':'6px'}">${ETIQ[p]}</div>
+        <div class="forest-col num">${n} / ${(prev*100).toFixed(0)}%</div>
+        <div class="forest-col"><div style="display:flex;align-items:center;gap:5px">
+          <div style="flex:1">${barraForest(s,sci[0],sci[1],'#1a4a8a')}</div>
+          <span style="font-family:monospace;font-size:10px;min-width:108px;color:#3d3d3a">${(s*100).toFixed(1)}% [${(sci[0]*100).toFixed(1)}–${(sci[1]*100).toFixed(1)}]</span>
+        </div></div>
+        <div class="forest-col"><div style="display:flex;align-items:center;gap:5px">
+          <div style="flex:1">${barraForest(sp,spc[0],spc[1],'#7a2040')}</div>
+          <span style="font-family:monospace;font-size:10px;min-width:108px;color:#3d3d3a">${(sp*100).toFixed(1)}% [${(spc[0]*100).toFixed(1)}–${(spc[1]*100).toFixed(1)}]</span>
+        </div></div>
+      </div>`;
+    });
+  });
+  if(!h) h=`<div style="padding:30px;text-align:center;color:var(--tinta3);font-size:12px">Selecciona al menos un estrato para visualizar.</div>`;
+  document.getElementById('forest-container').innerHTML=h;
+}
+
+// ---- DESCARGA FOREST COMO CANVAS (PNG / PDF) ----
+function forestACanvas(callback){
+  const header = document.getElementById('forest-header');
+  const container = document.getElementById('forest-container');
+  const leyenda = document.querySelector('#panel-forest .sec-titulo');
+
+  // Capturar el bloque completo del forest
+  const titulo = 'Forest Plot — Sensibilidad y Especificidad por Estrato CD4';
+  const subtit  = 'Estimaciones puntuales con IC 95% Wilson.  ■ Sensibilidad (azul)  ■ Especificidad (rojo)';
+
+  // Recopilar filas de datos de lo que está visible
+  const filas = [];
+  const estratosVisibles = ESTRATOS.filter(g=>forestActivos[g]);
+  estratosVisibles.forEach(g=>{
+    filas.push({tipo:'grupo', texto: g + '   (n=' + ESTRATO_N[g] + ')', prev: null});
+    PRUEBAS.forEach(p=>{
+      const r=DATOS[g][p]; if(!r)return;
+      filas.push({tipo:'fila', prueba:ETIQ[p], combo:p.includes('_'),
+        n:r.n, prev:r.prevalence,
+        sens:r.sensitivity, sensLo:r.sensitivity_ci[0], sensHi:r.sensitivity_ci[1],
+        spec:r.specificity, specLo:r.specificity_ci[0], specHi:r.specificity_ci[1]});
+    });
+  });
+
+  const ROW_H = 22;
+  const HEADER_H = 70;
+  const canvasH = HEADER_H + filas.length * ROW_H + 20;
+  const canvasW = 900;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasW * 2;   // retina
+  canvas.height = canvasH * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2,2);
+
+  // Fondo blanco
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0,0,canvasW,canvasH);
+
+  // Título
+  ctx.fillStyle = '#1a1a1a';
+  ctx.font = 'bold 13px Segoe UI, Arial, sans-serif';
+  ctx.fillText(titulo, 12, 22);
+  ctx.fillStyle = '#73726c';
+  ctx.font = '10px Segoe UI, Arial, sans-serif';
+  ctx.fillText(subtit, 12, 38);
+
+  // Leyenda visual
+  const leyY = 52;
+  ctx.fillStyle='#1a4a8a'; ctx.fillRect(12,leyY-7,20,3);
+  ctx.fillStyle='#1a1a1a'; ctx.font='10px Segoe UI,Arial,sans-serif';
+  ctx.fillText('Sensibilidad',35,leyY);
+  ctx.fillStyle='#7a2040'; ctx.fillRect(130,leyY-7,20,3);
+  ctx.fillStyle='#1a1a1a'; ctx.fillText('Especificidad',153,leyY);
+
+  // Separador
+  ctx.strokeStyle='#d0cec8'; ctx.lineWidth=0.5;
+  ctx.beginPath(); ctx.moveTo(0,62); ctx.lineTo(canvasW,62); ctx.stroke();
+
+  // Encabezados columnas
+  ctx.fillStyle='#73726c'; ctx.font='bold 9px Segoe UI,Arial,sans-serif';
+  const COL = {test:12, n:200, sens:290, spec:595};
+  ctx.fillText('PRUEBA', COL.test, 76);
+  ctx.fillText('n / PREV', COL.n, 76);
+  ctx.fillText('SENSIBILIDAD (IC 95%)', COL.sens, 76);
+  ctx.fillText('ESPECIFICIDAD (IC 95%)', COL.spec, 76);
+
+  ctx.strokeStyle='#d0cec8'; ctx.lineWidth=0.5;
+  ctx.beginPath(); ctx.moveTo(0,80); ctx.lineTo(canvasW,80); ctx.stroke();
+
+  // Filas
+  let y = HEADER_H;
+  filas.forEach((f,idx)=>{
+    if(f.tipo==='grupo'){
+      ctx.fillStyle='#f2f0ec';
+      ctx.fillRect(0, y, canvasW, ROW_H);
+      ctx.fillStyle='#1a1a1a'; ctx.font='bold 10px Segoe UI,Arial,sans-serif';
+      ctx.fillText(f.texto.toUpperCase(), 10, y+14);
+    } else {
+      if(idx%2===0){ctx.fillStyle='#fafaf8';ctx.fillRect(0,y,canvasW,ROW_H);}
+      const barW = 270; // largura zona barra
+      const barX0 = COL.sens;
+
+      // Nombre prueba
+      ctx.fillStyle = f.combo?'#73726c':'#1a1a1a';
+      ctx.font = f.combo?'italic 10px Segoe UI,Arial':'10px Segoe UI,Arial';
+      ctx.fillText(f.prueba, f.combo?COL.test+10:COL.test, y+14);
+
+      // n / prev
+      ctx.fillStyle='#3d3d3a'; ctx.font='10px Courier New,monospace';
+      ctx.fillText(f.n+' / '+(f.prev*100).toFixed(0)+'%', COL.n, y+14);
+
+      // ---- Barra SENSIBILIDAD ----
+      const sBarW = 220;
+      const sX0 = COL.sens;
+      const midY = y + ROW_H/2;
+      // línea base
+      ctx.strokeStyle='#e8e6e0'; ctx.lineWidth=0.5;
+      ctx.beginPath(); ctx.moveTo(sX0,midY); ctx.lineTo(sX0+sBarW,midY); ctx.stroke();
+      // CI bar
+      const sLoPx = sX0 + f.sensLo*sBarW;
+      const sHiPx = sX0 + f.sensHi*sBarW;
+      ctx.fillStyle='rgba(26,74,138,0.25)';
+      ctx.fillRect(sLoPx, midY-2, sHiPx-sLoPx, 4);
+      // ticks
+      ctx.strokeStyle='#1a4a8a'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.moveTo(sLoPx,midY-5); ctx.lineTo(sLoPx,midY+5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sHiPx,midY-5); ctx.lineTo(sHiPx,midY+5); ctx.stroke();
+      // diamante
+      const sDiaPx = sX0 + f.sens*sBarW;
+      ctx.fillStyle='#1a4a8a';
+      ctx.save(); ctx.translate(sDiaPx,midY); ctx.rotate(Math.PI/4);
+      ctx.fillRect(-4,-4,8,8); ctx.restore();
+      // valor texto
+      ctx.fillStyle='#1a1a1a'; ctx.font='9px Courier New,monospace';
+      ctx.fillText((f.sens*100).toFixed(1)+'% ['+(f.sensLo*100).toFixed(1)+'–'+(f.sensHi*100).toFixed(1)+']', sX0+sBarW+6, midY+4);
+
+      // ---- Barra ESPECIFICIDAD ----
+      const spBarW = 220;
+      const spX0 = COL.spec;
+      ctx.strokeStyle='#e8e6e0'; ctx.lineWidth=0.5;
+      ctx.beginPath(); ctx.moveTo(spX0,midY); ctx.lineTo(spX0+spBarW,midY); ctx.stroke();
+      const spLoPx = spX0 + f.specLo*spBarW;
+      const spHiPx = spX0 + f.specHi*spBarW;
+      ctx.fillStyle='rgba(122,32,64,0.22)';
+      ctx.fillRect(spLoPx, midY-2, spHiPx-spLoPx, 4);
+      ctx.strokeStyle='#7a2040'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.moveTo(spLoPx,midY-5); ctx.lineTo(spLoPx,midY+5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(spHiPx,midY-5); ctx.lineTo(spHiPx,midY+5); ctx.stroke();
+      const spDiaPx = spX0 + f.spec*spBarW;
+      ctx.fillStyle='#7a2040';
+      ctx.save(); ctx.translate(spDiaPx,midY); ctx.rotate(Math.PI/4);
+      ctx.fillRect(-4,-4,8,8); ctx.restore();
+      ctx.fillStyle='#1a1a1a'; ctx.font='9px Courier New,monospace';
+      // No hay espacio para texto spec al lado; ya está el valor en el HTML
+    }
+    // línea separadora
+    ctx.strokeStyle='#e8e6e0'; ctx.lineWidth=0.4;
+    ctx.beginPath(); ctx.moveTo(0,y+ROW_H); ctx.lineTo(canvasW,y+ROW_H); ctx.stroke();
+    y += ROW_H;
+  });
+
+  callback(canvas);
+}
+
+function descargarForestPNG(){
+  forestACanvas(canvas=>{
+    const a=document.createElement('a');
+    a.download='forest_plot_TB.png';
+    a.href=canvas.toDataURL('image/png',1.0);
+    a.click();
+  });
+}
+
+function descargarForestPDF(){
+  forestACanvas(canvas=>{
+    const imgData = canvas.toDataURL('image/png',1.0);
+    // Abrir en nueva ventana con la imagen para imprimir como PDF
+    const w = window.open('','_blank');
+    w.document.write(`<!DOCTYPE html><html><head><title>Forest Plot TB</title>
+    <style>
+      body{margin:0;padding:20px;font-family:'Segoe UI',Arial,sans-serif;background:#fff;}
+      img{max-width:100%;height:auto;display:block;margin:0 auto;}
+      h2{font-size:14px;font-weight:700;color:#1a1a1a;margin-bottom:8px;text-align:center;}
+      .sub{font-size:11px;color:#73726c;text-align:center;margin-bottom:16px;}
+      @media print{
+        body{padding:10px;}
+        .no-print{display:none;}
+        img{max-width:100%;page-break-inside:avoid;}
+      }
+    </style></head><body>
+    <h2>Forest Plot — Rendimiento Diagnóstico TB · Gold Standard: GOLD</h2>
+    <div class="sub">Sensibilidad y Especificidad con IC 95% Wilson · Gold Standard: GOLD</div>
+    <img src="${imgData}" alt="Forest Plot">
+    <div class="no-print" style="margin-top:20px;text-align:center;">
+      <button onclick="window.print()" style="padding:10px 24px;font-size:13px;background:#1a4a8a;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600">
+        🖨️ Imprimir / Guardar como PDF
+      </button>
+      <p style="font-size:11px;color:#73726c;margin-top:8px">En el diálogo de impresión selecciona "Guardar como PDF"</p>
+    </div>
+    </body></html>`);
+    w.document.close();
+  });
+}
+
+// ---- ROC ----
+function dibujarROC(){
+  const g=document.getElementById('roc-cd4').value;
+  const ctx=document.getElementById('roc-chart').getContext('2d');
+  if(graficos.roc) graficos.roc.destroy();
+  const ds=[]; let ley='';
+  PRUEBAS.forEach((p,i)=>{
+    const r=DATOS[g][p]; if(!r)return;
+    const pts=[{x:0,y:0},{x:parseFloat((1-r.specificity).toFixed(4)),y:parseFloat(r.sensitivity.toFixed(4))},{x:1,y:1}];
+    ds.push({label:`${ETIQ[p]} (AUC=${r.auc})`,data:pts,borderColor:COLORES[i],backgroundColor:'transparent',
+             borderWidth:i<4?2:1.5,borderDash:i>=4?[4,3]:[],pointRadius:[0,5,0],
+             pointBackgroundColor:COLORES[i],fill:false,tension:.2,showLine:true});
+    ley+=`<div class="leyenda-item"><div class="leyenda-punto" style="background:${COLORES[i]}"></div>${ETIQ[p]} AUC=${r.auc}</div>`;
+  });
+  ds.push({label:'Referencia',data:[{x:0,y:0},{x:1,y:1}],borderColor:'#c0bdb5',backgroundColor:'transparent',
+           borderWidth:1,borderDash:[5,4],pointRadius:0,fill:false});
+  document.getElementById('roc-leyenda').innerHTML=ley;
+  graficos.roc=new Chart(ctx,{type:'scatter',data:{datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw?`FPR:${c.raw.x.toFixed(3)}, TPR:${c.raw.y.toFixed(3)}`:''}}},
+      scales:{x:{min:0,max:1,title:{display:true,text:'1 − Especificidad (FPR)',font:{size:11}},grid:{color:'#f0ede8'},ticks:{font:{size:10}}},
+              y:{min:0,max:1,title:{display:true,text:'Sensibilidad (TPR)',font:{size:11}},grid:{color:'#f0ede8'},ticks:{font:{size:10}}}}}});
+}
+
+// ---- HEATMAP ----
+function dibujarHeatmap(){
+  const metricas=['sensitivity','specificity','ppv','npv','accuracy','f1','auc'];
+  const etiqM=['Sens','Spec','VPP','VPN','Exactitud','F1','AUC'];
+  let h=`<thead><tr><th style="text-align:left;padding-left:8px">Prueba / Estrato</th>${etiqM.map(m=>`<th>${m}</th>`).join('')}</tr></thead><tbody>`;
+  ESTRATOS.forEach(g=>{
+    const esN=ESTRATO_NUEVO[g];
+    h+=`<tr class="hm-grupo"><td colspan="${metricas.length+1}">${g}${esN?'':''} (n=${ESTRATO_N[g]})</td></tr>`;
+    PRUEBAS.forEach(p=>{
+      const r=DATOS[g][p]; if(!r)return;
+      h+=`<tr><td class="hm-etiq" style="padding-left:${p.includes('_')?'18px':'8px'}">${ETIQ[p]}</td>`;
+      metricas.forEach(m=>{
+        const v=r[m];
+        if(v===null||v===undefined){h+='<td style="color:#73726c">—</td>';return;}
+        const c=colorHM(v,m);
+        h+=`<td style="background:${c.bg};color:${c.txt}">${(v*100).toFixed(1)}%</td>`;
+      });
+      h+='</tr>';
+    });
+  });
+  h+='</tbody>';
+  document.getElementById('hm-tabla').innerHTML=h;
+}
+function colorHM(v,m){
+  if(m==='sensitivity'){
+    if(v>=.85)return{bg:'#0f6e5620',txt:'#0f6e56'};
+    if(v>=.7)return{bg:'#1a4a8a18',txt:'#1a4a8a'};
+    if(v>=.5)return{bg:'#7a5c0018',txt:'#7a5c00'};
+    return{bg:'#7a204018',txt:'#7a2040'};
+  }
+  if(v>=.95)return{bg:'#0f6e5622',txt:'#0f6e56'};
+  if(v>=.85)return{bg:'#1a4a8a18',txt:'#1a4a8a'};
+  if(v>=.70)return{bg:'#7a5c0015',txt:'#7a5c00'};
+  return{bg:'#7a204015',txt:'#7a2040'};
+}
+
+// ---- CONFUSIÓN ----
+function dibujarCM(){
+  const p=document.getElementById('cm-prueba').value;
+  const g=document.getElementById('cm-cd4').value;
+  const r=DATOS[g][p];
+  const c=document.getElementById('cm-container');
+  if(!r){c.innerHTML='<p style="color:#73726c">Sin datos.</p>';return;}
+  c.innerHTML=`
+    <div>
+      <div style="font-size:11px;font-weight:700;margin-bottom:12px">${ETIQ[p]} &mdash; ${g}</div>
+      <div style="font-size:10px;color:#73726c;margin-bottom:4px;display:flex;gap:2px;margin-left:20px">
+        <div style="width:85px;text-align:center">Predicho −</div><div style="width:85px;text-align:center">Predicho +</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;color:#73726c;white-space:nowrap">Resultado Real</div>
+        <div>
+          <div style="font-size:10px;color:#73726c;margin-bottom:2px;display:flex;gap:2px">
+            <div style="width:85px;text-align:center">Real −</div><div style="width:85px;text-align:center">Real +</div>
+          </div>
+          <div style="display:grid;grid-template-columns:85px 85px;gap:2px">
+            <div class="cm-celda" style="background:#0f6e5618"><div class="cm-val" style="color:#0f6e56">${r.TN}</div><div class="cm-etiq" style="color:#0f6e56">VN (TN)</div></div>
+            <div class="cm-celda" style="background:#7a204018"><div class="cm-val" style="color:#7a2040">${r.FP}</div><div class="cm-etiq" style="color:#7a2040">FP</div></div>
+            <div class="cm-celda" style="background:#7a5c0018"><div class="cm-val" style="color:#7a5c00">${r.FN}</div><div class="cm-etiq" style="color:#7a5c00">FN</div></div>
+            <div class="cm-celda" style="background:#1a4a8a18"><div class="cm-val" style="color:#1a4a8a">${r.TP}</div><div class="cm-etiq" style="color:#1a4a8a">VP (TP)</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div style="font-size:11px;font-weight:700;margin-bottom:12px">Métricas derivadas</div>
+      ${[['Sensibilidad (Recall)',(r.sensitivity*100).toFixed(1)+'%',r.sensitivity_ci],
+         ['Especificidad',(r.specificity*100).toFixed(1)+'%',r.specificity_ci],
+         ['VPP (Precisión)',(r.ppv*100).toFixed(1)+'%',r.ppv_ci],
+         ['VPN',(r.npv*100).toFixed(1)+'%',r.npv_ci],
+         ['Exactitud',(r.accuracy*100).toFixed(1)+'%',null],
+         ['F1 Score',r.f1.toFixed(3),null],
+         ['AUC',r.auc?r.auc.toFixed(3):'—',null]
+      ].map(([l,v,ci])=>`
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:.5px solid #e8e6e0;align-items:baseline">
+          <span style="font-size:11px;color:#3d3d3a">${l}</span>
+          <span style="font-family:monospace;font-size:11px">${v}${ci?` <span style="font-size:10px;color:#73726c">[${(ci[0]*100).toFixed(1)}–${(ci[1]*100).toFixed(1)}%]</span>`:''}</span>
+        </div>`).join('')}
+    </div>`;
+}
+
+// ---- TENDENCIAS ----
+function dibujarTendencia(){
+  // Todos los estratos ordenados con etiquetas cortas
+  const grupos=['CD4 < 50','50 ≤ CD4 < 100','CD4 < 100','100 ≤ CD4 ≤ 200','CD4 ≥ 100','CD4 > 200','Overall'];
+  const etiqCorta=['<50','50–100','<100★','100–200','>100★','>200','Global'];
+  ['sens','spec','auc'].forEach(m=>{
+    const id=`tend-${m}`;
+    const ctx=document.getElementById(id).getContext('2d');
+    if(graficos['t_'+m]) graficos['t_'+m].destroy();
+    const datasets=PRUEBAS.map((p,i)=>({
+      label:ETIQ[p],
+      data:grupos.map(g=>{const r=DATOS[g][p];if(!r)return null;const v=m==='sens'?r.sensitivity:m==='spec'?r.specificity:r.auc;return v!=null?parseFloat((v*100).toFixed(1)):null;}),
+      borderColor:COLORES[i],backgroundColor:COLORES_A[i],borderWidth:i<4?2:1.5,
+      borderDash:i>=3?[4,3]:[],pointRadius:4,pointBackgroundColor:COLORES[i],tension:.3,fill:false
+    }));
+    const yLbl=m==='sens'?'Sensibilidad (%)':m==='spec'?'Especificidad (%)':'AUC (×100)';
+    graficos['t_'+m]=new Chart(ctx,{type:'line',data:{labels:etiqCorta,datasets},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:true,position:'bottom',labels:{font:{size:9},boxWidth:10}},tooltip:{mode:'index',intersect:false}},
+        scales:{y:{min:m==='auc'?40:0,max:105,title:{display:true,text:yLbl,font:{size:10}},grid:{color:'#f0ede8'},ticks:{font:{size:10}}},
+                x:{grid:{color:'#f0ede8'},ticks:{font:{size:10}}}}}});
+  });
+}
+
+// ---- RADAR ----
+function dibujarRadar(){
+  const g=document.getElementById('radar-cd4').value;
+  const etiqM=['Sensibilidad','Especificidad','VPP','VPN','Exactitud','F1'];
+  const clavesM=['sensitivity','specificity','ppv','npv','accuracy','f1'];
+  const lista=['LAM','GENEXPERT','CULTIVO','BAC1'];
+  const ctx=document.getElementById('radar-individual').getContext('2d');
+  if(graficos['r_individual']) graficos['r_individual'].destroy();
+  const datasets=lista.map((p,i)=>{
+    const r=DATOS[g][p]; if(!r)return null;
+    return{label:ETIQ[p],data:clavesM.map(k=>r[k]!=null?parseFloat((r[k]*100).toFixed(1)):0),
+           borderColor:COLORES[i],backgroundColor:COLORES_A[i],borderWidth:2,pointRadius:3,pointBackgroundColor:COLORES[i]};
+  }).filter(Boolean);
+  graficos['r_individual']=new Chart(ctx,{type:'radar',data:{labels:etiqM,datasets},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,position:'bottom',labels:{font:{size:10},boxWidth:10}}},
+      scales:{r:{min:0,max:100,ticks:{font:{size:9},stepSize:20},grid:{color:'#e8e6e0'},angleLines:{color:'#e8e6e0'},pointLabels:{font:{size:10}}}}}});
+}
+
+// ---- SANKEY ----
+function dibujarSankey(){
+  const W=720,H=460;
+  let s=`<svg width="100%" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family:'Segoe UI',Arial,sans-serif">`;
+  // Nodo ingreso
+  s+=`<rect x="20" y="170" width="84" height="110" rx="5" fill="#1a4a8a" fill-opacity=".1" stroke="#1a4a8a" stroke-width=".5"/>
+  <text x="62" y="218" text-anchor="middle" font-size="12" font-weight="700" fill="#1a4a8a">Total</text>
+  <text x="62" y="234" text-anchor="middle" font-size="11" fill="#1a4a8a">n=122</text>
+  <text x="62" y="250" text-anchor="middle" font-size="10" fill="#3d3d3a">GOLD+:25.4%</text>`;
+  const gc=['#1a4a8a','#0f6e56','#7a5c00','#4a2d7a'];
+  const gnoms=['CD4 < 50','50–100','100–200','CD4 > 200'];
+  const gns=[39,31,18,34],gprev=[33.3,9.7,33.3,26.5];
+  const ys=[28,128,232,325],hs=[90,80,62,82];
+  gnoms.forEach((nm,i)=>{
+    const y=ys[i],h=hs[i],x=162,c=gc[i];
+    s+=`<rect x="${x}" y="${y}" width="90" height="${h}" rx="4" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width=".5"/>`;
+    s+=`<text x="${x+45}" y="${y+h/2-8}" text-anchor="middle" font-size="11" font-weight="700" fill="${c}">${nm}</text>`;
+    s+=`<text x="${x+45}" y="${y+h/2+8}" text-anchor="middle" font-size="10" fill="#3d3d3a">n=${gns[i]}</text>`;
+    s+=`<text x="${x+45}" y="${y+h/2+22}" text-anchor="middle" font-size="10" fill="${c}">Prev: ${gprev[i]}%</text>`;
+    s+=`<path d="M104,225 Q132,225 ${x},${y+h/2}" fill="none" stroke="${c}" stroke-width="${Math.max(1.5,gns[i]/122*18)}" opacity=".22"/>`;
+  });
+  // GOLD results
+  s+=`<rect x="312" y="82" width="78" height="64" rx="4" fill="#7a2040" fill-opacity=".1" stroke="#7a2040" stroke-width=".5"/>
+  <text x="351" y="108" text-anchor="middle" font-size="11" font-weight="700" fill="#7a2040">GOLD+</text>
+  <text x="351" y="124" text-anchor="middle" font-size="11" fill="#3d3d3a">n=31</text>
+  <text x="351" y="138" text-anchor="middle" font-size="10" fill="#7a2040">(Gold Std)</text>
+  <rect x="312" y="278" width="78" height="62" rx="4" fill="#0f6e56" fill-opacity=".1" stroke="#0f6e56" stroke-width=".5"/>
+  <text x="351" y="304" text-anchor="middle" font-size="11" font-weight="700" fill="#0f6e56">GOLD−</text>
+  <text x="351" y="320" text-anchor="middle" font-size="11" fill="#3d3d3a">n=91</text>`;
+  gns.forEach((n,i)=>{
+    const y=ys[i],h=hs[i],prev=gprev[i];
+    s+=`<path d="M252,${y+h/2} Q282,${y+h/2} 312,114" fill="none" stroke="#7a2040" stroke-width="${Math.max(.8,n*prev/100/31*10)}" opacity=".2"/>`;
+    s+=`<path d="M252,${y+h/2} Q282,${y+h/2} 312,309" fill="none" stroke="#0f6e56" stroke-width="${Math.max(.8,(n-n*prev/100)/91*14)}" opacity=".2"/>`;
+  });
+  // Test results
+  [{nm:'LAM+',n:32,y:35,c:'#1a4a8a'},{nm:'GeneXpert+',n:25,y:98,c:'#0f6e56'},{nm:'Cultivo+',n:28,y:158,c:'#7a5c00'},
+   {nm:'BAC1+',n:6,y:212,c:'#4a2d7a'},{nm:'LAM−',n:90,y:272,c:'#3a6b8a'},{nm:'GeneXpert−',n:97,y:330,c:'#7a2040'},
+   {nm:'Cultivo−',n:94,y:388,c:'#8a6b3a'}
+  ].forEach(t=>{
+    s+=`<rect x="450" y="${t.y}" width="76" height="36" rx="3" fill="${t.c}" fill-opacity=".08" stroke="${t.c}" stroke-width=".5"/>`;
+    s+=`<text x="488" y="${t.y+14}" text-anchor="middle" font-size="10" font-weight="700" fill="${t.c}">${t.nm}</text>`;
+    s+=`<text x="488" y="${t.y+27}" text-anchor="middle" font-size="10" fill="#3d3d3a">n=${t.n}</text>`;
+    const sy=t.y<240?114:309;
+    s+=`<path d="M390,${sy} Q420,${sy} 450,${t.y+18}" fill="none" stroke="${t.c}" stroke-width="${Math.max(.5,t.n/122*9)}" opacity=".2"/>`;
+  });
+  s+=`<text x="62" y="18" font-size="10" fill="#73726c" text-anchor="middle" font-weight="700">INGRESO</text>`;
+  s+=`<text x="207" y="18" font-size="10" fill="#73726c" text-anchor="middle" font-weight="700">ESTRATO CD4</text>`;
+  s+=`<text x="351" y="18" font-size="10" fill="#73726c" text-anchor="middle" font-weight="700">GOLD (Ref.)</text>`;
+  s+=`<text x="488" y="18" font-size="10" fill="#73726c" text-anchor="middle" font-weight="700">RESULTADO PRUEBA</text>`;
+  s+='</svg>';
+  document.getElementById('sankey-container').innerHTML=s;
+}
+
+// ---- TABLA ----
+let datosTabla=[],colOrden='sensitivity',dirOrden=-1;
+function construirTabla(){
+  datosTabla=[];
+  ESTRATOS.forEach(g=>PRUEBAS.forEach(p=>{
+    const r=DATOS[g][p];
+    if(r) datosTabla.push({estrato:g,prueba:p,etiq:ETIQ[p],nuevo:!!ESTRATO_NUEVO[g],...r});
+  }));
+}
+function dibujarTabla(){
+  if(!datosTabla.length) construirTabla();
+  const busq=document.getElementById('tabla-buscar').value.toLowerCase();
+  const filtCD4=document.getElementById('tabla-cd4').value;
+  let filas=datosTabla.filter(r=>{
+    if(filtCD4&&r.estrato!==filtCD4)return false;
+    if(busq&&!r.etiq.toLowerCase().includes(busq)&&!r.estrato.toLowerCase().includes(busq))return false;
+    return true;
+  });
+  filas.sort((a,b)=>{let va=a[colOrden]??-1,vb=b[colOrden]??-1;return dirOrden*(va-vb);});
+  const cols=[
+    {k:'estrato',l:'Estrato CD4',f:v=>v},{k:'etiq',l:'Prueba',f:v=>v},{k:'n',l:'n',f:v=>v},
+    {k:'sensitivity',l:'Sens',f:v=>(v*100).toFixed(1)+'%'},
+    {k:'sensitivity_ci',l:'Sens IC95',f:v=>`[${(v[0]*100).toFixed(1)}–${(v[1]*100).toFixed(1)}%]`},
+    {k:'specificity',l:'Spec',f:v=>(v*100).toFixed(1)+'%'},
+    {k:'specificity_ci',l:'Spec IC95',f:v=>`[${(v[0]*100).toFixed(1)}–${(v[1]*100).toFixed(1)}%]`},
+    {k:'ppv',l:'VPP',f:v=>(v*100).toFixed(1)+'%'},{k:'npv',l:'VPN',f:v=>(v*100).toFixed(1)+'%'},
+    {k:'accuracy',l:'Exactitud',f:v=>(v*100).toFixed(1)+'%'},{k:'f1',l:'F1',f:v=>v.toFixed(3)},
+    {k:'auc',l:'AUC',f:v=>v?v.toFixed(3):'—'},
+    {k:'TP',l:'VP',f:v=>v},{k:'TN',l:'VN',f:v=>v},{k:'FP',l:'FP',f:v=>v},{k:'FN',l:'FN',f:v=>v}
+  ];
+  let h=`<thead><tr>${cols.map(c=>`<th onclick="ordenarTabla('${c.k}')" title="Ordenar por ${c.l}">${c.l}${colOrden===c.k?(dirOrden>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>`;
+  filas.forEach(r=>{
+    const esN=r.nuevo;
+    h+=`<tr style="${esN?'background:#1a4a8a06':''}">${cols.map(c=>`<td>${c.f(r[c.k])}</td>`).join('')}</tr>`;
+  });
+  if(!filas.length) h+=`<tr><td colspan="${cols.length}" style="text-align:center;color:#73726c;padding:20px">Sin resultados que coincidan.</td></tr>`;
+  h+='</tbody>';
+  document.getElementById('tabla-datos').innerHTML=h;
+}
+function ordenarTabla(col){if(colOrden===col)dirOrden*=-1;else{colOrden=col;dirOrden=-1;}dibujarTabla();}
+function filtrarTabla(){dibujarTabla();}
+function exportarCSV(){
+  if(!datosTabla.length)construirTabla();
+  const enc='Estrato CD4,Nuevo,Prueba,n,Sensibilidad,SensCI_lo,SensCI_hi,Especificidad,SpecCI_lo,SpecCI_hi,VPP,VPN,Exactitud,F1,AUC,VP,VN,FP,FN';
+  const lns=datosTabla.map(r=>`"${r.estrato}",${r.nuevo?'SI':'NO'},"${r.etiq}",${r.n},${r.sensitivity},${r.sensitivity_ci[0]},${r.sensitivity_ci[1]},${r.specificity},${r.specificity_ci[0]},${r.specificity_ci[1]},${r.ppv},${r.npv},${r.accuracy},${r.f1},${r.auc??''},${r.TP},${r.TN},${r.FP},${r.FN}`);
+  const blob=new Blob([[enc,...lns].join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tb_diagnosticos_completo.csv';a.click();
+}
+
+// ---- INSIGHTS ----
+function dibujarInsights(){
+  const ins=[
+    {t:'pos',titulo:'Cultivo MTBC tiene el mejor rendimiento diagnóstico global frente a GOLD',
+     cuerpo:`Cultivo MTBC alcanza una sensibilidad de <span class="i-stat">90.3%</span> con especificidad perfecta de <span class="i-stat">100%</span> contra el Gold Standard GOLD (AUC = <span class="i-stat">0.952</span>). Solo 3 falsos negativos en 122 pacientes. En el estrato CD4 100–200, logra sensibilidad y especificidad del <span class="i-stat">100%</span>, confirmando su superioridad diagnóstica cuando la inmunosupresión es moderada.`},
+    {t:'pos',titulo:'GeneXpert demuestra alta especificidad como prueba rápida individual',
+     cuerpo:`GeneXpert alcanza especificidad de <span class="i-stat">98.9%</span> frente a GOLD con sensibilidad de <span class="i-stat">77.4%</span> (AUC = <span class="i-stat">0.882</span>). Solo 1 falso positivo global. En CD4 &lt; 50, sensibilidad sube a <span class="i-stat">84.6%</span> con especificidad perfecta del 100%. Es la prueba rápida más confiable cuando no se puede esperar cultivo.`},
+    {t:'pos',titulo:'LAM + Cultivo es la combinación con mayor sensibilidad global',
+     cuerpo:`LAM + Cultivo MTBC alcanza <span class="i-stat">96.8%</span> de sensibilidad (solo 1 caso perdido) con especificidad del <span class="i-stat">89.0%</span> (AUC = <span class="i-stat">0.929</span>). En CD4 &lt; 50, LAM + Cultivo logra sensibilidad del <span class="i-stat">100%</span>. Esta combinación maximiza la detección de TB en pacientes con inmunosupresión severa donde cada caso no detectado tiene consecuencias fatales.`},
+    {t:'warn',titulo:'Baciloscopía (BAC1) tiene sensibilidad críticamente baja frente a GOLD en todos los estratos',
+     cuerpo:`BAC1 alcanza solo <span class="i-stat">16.1%</span> de sensibilidad global contra GOLD, perdiendo <span class="i-stat">26 de 31</span> casos confirmados. En CD4 50–100, sensibilidad cae a <span class="i-stat">0%</span>. Aunque especificidad es alta (98.9%), BAC1 no puede reemplazar ninguna otra prueba en esta población y debe usarse únicamente como complemento.`},
+    {t:'neu',titulo:'GeneXpert + Cultivo ofrece el mejor balance entre sensibilidad y especificidad',
+     cuerpo:`La combinación GeneXpert + Cultivo logra sensibilidad de <span class="i-stat">90.3%</span> con especificidad de <span class="i-stat">98.9%</span> (AUC = <span class="i-stat">0.946</span>). Con solo 1 FP y 3 FN en 122 pacientes, es la estrategia combinada con mejor equilibrio entre no perder casos y no sobre-diagnosticar. Recomendada cuando ambas pruebas están disponibles.`},
+    {t:'',titulo:'El estrato CD4 < 100 (n=70) consolida 16 casos GOLD+ con mayor potencia estadística',
+     cuerpo:`El grupo CD4 &lt; 100 tiene prevalencia GOLD+ del <span class="i-stat">22.9%</span>. Cultivo MTBC alcanza sensibilidad del <span class="i-stat">87.5%</span> con especificidad perfecta. GeneXpert muestra <span class="i-stat">75.0%</span> sensibilidad. Agrupar CD4 &lt; 50 y 50–100 reduce la imprecisión estadística del estrato 50–100 (solo 3 GOLD+ en 31 pacientes) produciendo IC más informativos.`},
+    {t:'neu',titulo:'Prevalencia según GOLD (25.4%) es mayor que según Cultivo (23.0%): impacto en VPP y VPN',
+     cuerpo:`La prevalencia según GOLD es <span class="i-stat">25.4%</span> (31/122), superior al 23.0% según Cultivo. Esto significa que GOLD captura casos adicionales no detectados por Cultivo. La mayor prevalencia mejora el VPP de todas las pruebas pero reduce el VPN. Todos los umbrales clínicos deben recalcularse usando la prevalencia GOLD para decisiones clínicas correctas.`}
+  ];
+  document.getElementById('insights-container').innerHTML=ins.map(i=>`
+    <div class="insight ${i.t==='warn'?'i-warn':i.t==='pos'?'i-pos':i.t==='neu'?'i-neu':''}">
+      <div class="insight-titulo">${i.titulo}</div>
+      <div class="insight-cuerpo">${i.cuerpo}</div>
+    </div>`).join('');
+}
+
+// ---- INICIO ----
+iniciarCheckboxes();
+dibujarForest();
+construirTabla();
+</script>
+</body>
+</html>
